@@ -20,6 +20,7 @@
  *   --speed kmh                velocidade do ciclista (inclinacao nas curvas nos screenshots)
  *   --view first|third         camara do trilho em 1a ou 3a pessoa (como a tecla V)
  *   --no-bike                  sem bicicleta (como a tecla N): camara do enunciado (3.1)
+ *   --no-livery                bicicleta com as cores originais (como a tecla U)
  *
  * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
  */
@@ -167,7 +168,7 @@ int main(int argc, char** argv) {
     float followAt = -1.0f;  // --follow: < 0 = nao usado
     float lateralAt = 0.0f;  // --lateral
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
-    bool showBike = true, thirdPerson = false;
+    bool showBike = true, thirdPerson = false, noLivery = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -180,6 +181,7 @@ int main(int argc, char** argv) {
         else if (a == "--speed" && hasNext) speedAt = std::stof(argv[++i]);
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
+        else if (a == "--no-livery") noLivery = true;
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
             mode = m == "ribbon" ? TrailMode::Ribbon : m == "both" ? TrailMode::Both : TrailMode::Mask;
@@ -267,6 +269,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "Bicicleta nao carregada: N e V ficam sem efeito.\n");
             showBike = false;
         }
+        if (noLivery) bike.useLivery = false;
 
         Skybox skybox;
         if (!skybox.load(kSkyboxBase, ".jpg")) showSky = false;
@@ -373,6 +376,10 @@ int main(int argc, char** argv) {
                 trailView = trailView == CameraMode::FollowTrail ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
                 camera.setMode(trailView);
                 std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
+            }
+            if (Input::wasPressed(Action::ToggleLivery) && bike.hasLivery()) {
+                bike.useLivery = !bike.useLivery;
+                std::printf("Bicicleta: %s\n", bike.useLivery ? "livery UBI" : "cores originais");
             }
             if (Input::wasPressed(Action::ToggleBike) && bike.loaded()) {
                 showBike = !showBike;

@@ -39,3 +39,6 @@ docs/enunciado.pdf
 
 # --- Modelo da bicicleta: so as pecas exportadas vao para o git ---
 *.fbx
+
+# --- Ficheiros intermedios da livery (tools/livery_bike, passos 1-2) ---
+*.npz

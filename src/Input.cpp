@@ -50,6 +50,7 @@ const Binding kBindings[] = {
     {Action::ToggleSkybox, {GLFW_KEY_K, 0}, 0, "K", "skybox on/off (off = fundo liso)", "Extras"},
     {Action::ToggleBob, {GLFW_KEY_B, 0}, 0, "B", "camera bobbing on/off (camara do trilho)", "Extras"},
     {Action::ToggleBike, {GLFW_KEY_N, 0}, 0, "N", "mostrar / esconder a bicicleta", "Extras"},
+    {Action::ToggleLivery, {GLFW_KEY_U, 0}, 0, "U", "bicicleta: livery UBI / cores originais", "Extras"},
 };
 
 bool g_keyDown[GLFW_KEY_LAST + 1] = {};

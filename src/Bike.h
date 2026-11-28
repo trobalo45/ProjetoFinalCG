@@ -64,6 +64,11 @@ public:
     float steer() const { return steer_; }  // rad, + = guiador virado para a esquerda
     const BikeRig& rig() const { return rig_; }
 
+    // Livery (Fase 6): Base_Color com as cores e os autocolantes da UBI
+    // (bike_base_color_ubi.png, tools/livery_bike/) ou a original do modelo.
+    bool useLivery = true;
+    bool hasLivery() const { return texLivery_ != 0; }
+
     // Olhos do ciclista (1.a pessoa), no espaco da bicicleta: por cima do
     // tubo superior, entre o selim e o guiador.
     glm::vec3 eyeLocal{0.30f, 1.50f, 0.0f};
@@ -85,7 +90,7 @@ private:
 
     BikeRig rig_;
     std::unique_ptr<ObjMesh> parts_[NumParts];
-    GLuint texColor_ = 0, texRough_ = 0, texMetal_ = 0;
+    GLuint texColor_ = 0, texLivery_ = 0, texRough_ = 0, texMetal_ = 0;
     bool loaded_ = false;
 
     glm::mat4 frame_{1.0f};

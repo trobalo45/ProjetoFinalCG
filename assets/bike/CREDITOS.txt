@@ -13,3 +13,16 @@ mudaram para +X frente / +Y cima / +Z direita, o modelo foi reescalado de
 1.41 m para 1.20 m entre eixos e cada peca tem a origem no seu eixo de
 rotacao (bike_rig.txt). As texturas foram convertidas de PNG para JPG
 (exceto o normal map) e renomeadas.
+
+Livery UBI (bike_base_color_ubi.png)
+====================================
+Feita sobre a Base_Color original por tools/livery_bike/ (3 scripts; ver o
+topo de cada um e o NOTAS.md, Fase 6). A original fica em
+bike_base_color_original.jpg (tecla U alterna).
+- Logotipo da Universidade da Beira Interior (tools/livery_bike/ubi_logo.png):
+  propriedade da UBI. NAO tem licenca aberta: e usado apenas neste trabalho
+  academico de uma unidade curricular da propria UBI. Quem reutilizar o
+  projeto deve retira-lo (usar bike_base_color_original.jpg).
+- Fonte Inter Black Italic (tools/livery_bike/Inter-BlackItalic.otf),
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter),
+  SIL Open Font License 1.1 (texto em tools/livery_bike/OFL.txt).

@@ -49,7 +49,7 @@ bool BikeRig::load(const std::string& path) {
 
 // ------------------------------------------------------------------ carregar
 Bike::~Bike() {
-    GLuint t[] = {texColor_, texRough_, texMetal_};
+    GLuint t[] = {texColor_, texLivery_, texRough_, texMetal_};
     for (GLuint x : t)
         if (x) glDeleteTextures(1, &x);
 }
@@ -66,7 +66,10 @@ bool Bike::load(const std::string& dir) {
         if (!parts_[i]) return false;
         tris += parts_[i]->numTriangles();
     }
-    texColor_ = Texture::loadTexture(dir + "/bike_base_color.jpg");
+    texColor_ = Texture::loadTexture(dir + "/bike_base_color_original.jpg");
+    // A livery e opcional: sem ela fica a cor original (e a tecla U nao faz nada).
+    texLivery_ = Texture::loadTexture(dir + "/bike_base_color_ubi.png");
+    if (!texLivery_) useLivery = false;
     texRough_ = Texture::loadTexture(dir + "/bike_roughness.jpg");
     texMetal_ = Texture::loadTexture(dir + "/bike_metallic.jpg");
     if (!texColor_ || !texRough_ || !texMetal_) return false;
@@ -201,7 +204,7 @@ glm::mat4 Bike::partMatrix(Part p) const {
 void Bike::render(GLSLProgram& prog) const {
     if (!loaded_) return;
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texColor_);
+    glBindTexture(GL_TEXTURE_2D, useLivery && texLivery_ ? texLivery_ : texColor_);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, texRough_);
     glActiveTexture(GL_TEXTURE2);

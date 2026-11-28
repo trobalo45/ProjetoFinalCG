@@ -70,6 +70,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
                        --debug, --carve, --no-sky, --lateral <m>,
                        --speed <km/h>, --view first|third, --no-bike,
+                       --no-livery,
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -121,6 +122,7 @@ BikeTrail/
                           CC BY 4.0, crédito em CREDITOS.txt): 7 .obj,
                           bike_rig.txt (eixos), texturas. O zip/.fbx original
                           fica fora do git.
+  tools/livery_bike/      livery UBI da bicicleta (3 scripts, logo, fonte Inter)
   tools/                  gen_heightmap.py, gen_trail.py, hdri_to_cubemap.py
                           (HDRI .hdr → 6 faces do cubemap), prepare_bike.py
                           (Blender headless: separa a bicicleta em peças)
@@ -197,6 +199,10 @@ BikeTrail/
   do trilho (11 amostras): o pitch deixa de dar solavancos nas arestas
   dos triângulos (pico 7x menor) e o pneu fica a ±2 mm do chão (p99).
   O máximo numa janela pequena (a 1.ª ideia) foi medido e piorava.
+  Livery UBI (Fase 6): assets/bike/bike_base_color_ubi.png, gerada por
+  tools/livery_bike/ (bake da posição 3D de cada texel + autocolantes
+  projetados nos tubos); a original fica como bike_base_color_original.jpg
+  (tecla U). O logo da UBI NÃO tem licença aberta (só uso académico na UBI).
   CRÉDITO OBRIGATÓRIO (CC BY): "MTB Mongoose Tyax" de Saushkin, Sketchfab,
   CC BY 4.0 — tem de ir para o README.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
@@ -211,6 +217,7 @@ BikeTrail/
 Tab        câmara do trilho <-> câmara livre
 V          câmara do trilho: 1.ª pessoa <-> 3.ª pessoa
 N          mostrar / esconder a bicicleta
+U          bicicleta: livery UBI / cores originais
 P          automático <-> manual
 W / S      (manual) acelerar / travar e marcha-atrás lenta
 + / -      velocidade do modo automático
@@ -363,3 +370,6 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              .gitignore. Blender 5.3 instalado (Homebrew).
 28 nov 2026  Fase 6, ajuste da Fase 5: contacto das rodas pela média do
              terreno em ±0,5 m (comparadas 5 variantes, ver NOTAS.md).
+28 nov 2026  Fase 6: livery UBI da bicicleta integrada (textura em
+             assets/bike/, original mantida; tecla U); scripts em
+             tools/livery_bike/ documentados (passo 1 corre com blender -b -P).

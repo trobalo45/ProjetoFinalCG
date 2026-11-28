@@ -68,7 +68,10 @@ def stage_outside(zip_path, out_dir, render_dir):
     os.makedirs(out_dir, exist_ok=True)
     for name, fmt in [("Base_Color", "jpg"), ("Roughness", "jpg"), ("Metallic", "jpg"), ("Normal_OpenGL", "png")]:
         src = os.path.join(tex, f"Bike_Mongoose_Tyax_{name}.png")
-        dst = os.path.join(out_dir, f"bike_{name.lower()}.{fmt}")
+        # A Base_Color original fica com o sufixo _original: a usada por omissao
+        # e a livery UBI (bike_base_color_ubi.png, gerada por tools/livery_bike/).
+        suffix = "_original" if name == "Base_Color" else ""
+        dst = os.path.join(out_dir, f"bike_{name.lower()}{suffix}.{fmt}")
         im = Image.open(src)
         if fmt == "jpg":
             im.convert("L" if im.mode == "L" else "RGB").save(dst, quality=90)

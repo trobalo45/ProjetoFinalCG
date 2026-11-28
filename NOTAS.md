@@ -381,6 +381,7 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 | M / G | extras: máscara → fita → ambas / escavar |
 | K / B (Fase 4) | skybox on/off / camera bobbing on/off |
 | V / N (Fase 5) | trilho: 1.ª / 3.ª pessoa / bicicleta visível ou escondida |
+| U (Fase 6) | bicicleta: livery UBI / cores originais |
 | A / D (Fase 4) | manual, câmara do trilho: desviar para a esquerda / direita (na câmara livre continuam a mover a câmara) |
 
 **Título da janela** (2×/s): `camara trilho (1a pessoa) | auto | 20.0 km/h | 1.23 / 7.14 km | alt 312 m | 60 FPS`, ou seja, modo de câmara, auto/manual (+ pausa/fim/loop), velocidade, distância percorrida / total, altitude do trilho (ou da câmara, no modo livre) e FPS.
@@ -678,6 +679,24 @@ difusa    = albedo · (1 − 0,6·metálico)                (o metal quase não 
 - Custo: 11 amostras × 2 rodas por frame (`pointAtExtended` + `surfaceHeightAt`), desprezável.
 - A inclinação, o guiador e os pedais deram as mesmas medições da Fase 5 (inclinação a 30 km/h: 17,6°; FPS 30/60/144: 17,555/17,547/17,538°). No fim do trilho, a bicicleta faz 0,45° com a tangente final (era 0,00°), porque a janela da roda da frente passa o fim e usa a reta prolongada.
 
+### Livery da bicicleta (tecla U)
+A Base_Color da bicicleta foi repintada com as cores da UBI. O quadro fica azul UBI (#0C2950), mantendo o micro-sombreado da textura, e o verde-lima do resto (selim, avanço, espigão) passa a branco. Há autocolantes no tubo inferior (símbolo da UBI + "UBI" e o nome por extenso), no tubo superior ("53702 · 54584") e na forqueta (símbolo azul). O ficheiro é `assets/bike/bike_base_color_ubi.png`; a original ficou em `bike_base_color_original.jpg`, e a tecla **U** (ou `--no-livery`) alterna entre as duas.
+
+**Como foi feita** (`tools/livery_bike/`, 3 passos; os comandos estão no topo de cada script). É a mesma técnica da livery do avião do Trabalho 2:
+1. **`1_exportar_triangulos.py`** (Blender/bpy): exporta, de cada triângulo do `.fbx`, a posição 3D dos vértices, as UVs e as normais. Agora corre com `blender -b -P … -- <fbx> tris.npz` (argumentos depois de `--`) e também com o `bpy` como módulo Python. Testado com o Blender 5.3: 75 969 triângulos.
+2. **`2_bake_posicoes.py`** ("bake" em espaço UV): rasteriza cada triângulo **na textura** (2048², nas suas coordenadas UV) e, em cada texel coberto, guarda por coordenadas baricêntricas a **posição 3D**, a normal e a peça (componente ligada da malha) desse ponto da superfície:
+   ```
+   texel (x, y) dentro do triângulo UV  →  (w0, w1, w2) baricêntricas
+   P(texel) = w0·P0 + w1·P1 + w2·P2,     N(texel) = w0·N0 + w1·N1 + w2·N2
+   ```
+   O resultado é um "mapa de posições": para cada píxel da textura, onde é que ele fica na bicicleta.
+3. **`3_pintura.py`**: pinta **em 3D** usando esse mapa. Um autocolante é uma imagem projetada **ao longo de um tubo**: para cada texel da peça certa, com a normal virada para o lado certo, calcula-se `t = (P − c)·d` (ao longo do eixo do tubo) e `s = (P − c)·perp` (na perpendicular), e lê-se a imagem em `(t/w + ½, −s/h + ½)`. Faz-se nos dois lados, com o texto espelhado do lado +Y para se ler sempre da frente para trás.
+   - **Porque é que é preciso**: o atlas de UVs do modelo está partido em ilhas rodadas e com escalas diferentes. Pintar diretamente na textura 2D deixaria o texto torto, cortado ou esticado. Projetado em 3D, o texto fica direito na bicicleta, seja qual for a disposição das UVs.
+   - No fim, uma margem de 8 texels à volta das ilhas UV (cópia do texel mais próximo): os mipmaps leem os vizinhos, e sem a margem apareceriam riscos escuros nas costuras.
+- A textura foi integrada **sem alterações** (o mesmo SHA-1 que o ficheiro original), e continua em PNG para não perder a nitidez das letras. Usa as mesmas UVs dos `.obj` exportados na Fase 5 (90% dos texels são iguais aos da original; só mudam as zonas pintadas).
+- **Licenças**: a fonte é a Inter (Black Italic), com a SIL Open Font License 1.1 (`tools/livery_bike/OFL.txt`). O **logótipo da UBI** pertence à Universidade da Beira Interior e **não tem licença aberta**: é usado só neste trabalho académico de uma UC da própria UBI. Quem reutilizar o projeto deve voltar à textura original. Está registado em `assets/bike/CREDITOS.txt`.
+- Os passos 2 e 3 precisam do `scipy` (acrescentado a `tools/requirements.txt`). Os ficheiros intermédios (`*.npz`) estão no `.gitignore`.
+
 ---
 
 ## Checklist do enunciado
@@ -759,5 +778,6 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | MSAA 4× | `main.cpp` (`GLFW_SAMPLES`) | sempre ligado |
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
+| Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
 | (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |
