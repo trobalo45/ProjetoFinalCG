@@ -4,6 +4,7 @@
  * FASE 2: trilho (spline, reamostragem assente no terreno, mascara; fita como extra).
  * FASE 3: camara que segue o trilho, modos auto/manual, input centralizado.
  * FASE 4: extras do enunciado: skybox (K), camera bobbing (B), colisoes com os limites do trilho.
+ * FASE 5: bicicleta 3D (N) com hierarquia de transformacoes; 1a / 3a pessoa (V).
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
  *   --trail f.txt              pontos de controlo (por omissao assets/trails/default.txt)
@@ -16,12 +17,16 @@
  *   --carve                    trilho escavado (como a tecla G)
  *   --no-sky                   sem skybox (fundo liso, como a tecla K)
  *   --lateral m                desvio lateral do ciclista (m, + = direita), para screenshots
+ *   --speed kmh                velocidade do ciclista (inclinacao nas curvas nos screenshots)
+ *   --view first|third         camara do trilho em 1a ou 3a pessoa (como a tecla V)
+ *   --no-bike                  sem bicicleta (como a tecla N): camara do enunciado (3.1)
  *
  * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
  */
 #include "GLCommon.h"  // GLEW tem de vir antes do GLFW
 #include <GLFW/glfw3.h>
 
+#include "Bike.h"
 #include "Camera.h"
 #include "Ride.h"
 #include "Input.h"
@@ -89,18 +94,20 @@ std::unique_ptr<GLSLProgram> buildProgram(const char* vert, const char* frag) {
 }
 
 struct Programs {
-    std::unique_ptr<GLSLProgram> terrain, trail, debug, sky;
+    std::unique_ptr<GLSLProgram> terrain, trail, debug, sky, bike;
     // Tudo ou nada: se um falhar, os programas atuais ficam como estavam.
     bool reload() {
         auto t = buildProgram("shaders/terrain.vert", "shaders/terrain.frag");
         auto r = buildProgram("shaders/terrain.vert", "shaders/trail.frag");  // mesmo vertex shader
         auto d = buildProgram("shaders/debug.vert", "shaders/debug.frag");
         auto k = buildProgram("shaders/skybox.vert", "shaders/skybox.frag");
-        if (!t || !r || !d || !k) return false;
+        auto b = buildProgram("shaders/bike.vert", "shaders/bike.frag");
+        if (!t || !r || !d || !k || !b) return false;
         terrain = std::move(t);
         trail = std::move(r);
         debug = std::move(d);
         sky = std::move(k);
+        bike = std::move(b);
         return true;
     }
 };
@@ -159,6 +166,8 @@ int main(int argc, char** argv) {
     bool showDebug = false, carve = false, showSky = true;
     float followAt = -1.0f;  // --follow: < 0 = nao usado
     float lateralAt = 0.0f;  // --lateral
+    float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
+    bool showBike = true, thirdPerson = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -168,6 +177,9 @@ int main(int argc, char** argv) {
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
+        else if (a == "--speed" && hasNext) speedAt = std::stof(argv[++i]);
+        else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
+        else if (a == "--no-bike") showBike = false;
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
             mode = m == "ribbon" ? TrailMode::Ribbon : m == "both" ? TrailMode::Both : TrailMode::Mask;
@@ -250,6 +262,12 @@ int main(int argc, char** argv) {
         const float grassTiling = terrain.width() / 25.0f;  // um "azulejo" de relva = 25 m
         const float dirtTiling = terrain.width() / 3.0f;    // terra = 3 m (grao mais fino)
 
+        Bike bike;
+        if (!bike.load("assets/bike")) {
+            std::fprintf(stderr, "Bicicleta nao carregada: N e V ficam sem efeito.\n");
+            showBike = false;
+        }
+
         Skybox skybox;
         if (!skybox.load(kSkyboxBase, ".jpg")) showSky = false;
         // Sem skybox (K): fundo e nevoeiro com a cor lisa das Fases 1-3.
@@ -262,13 +280,19 @@ int main(int argc, char** argv) {
 
         // Simulacao: arranca na camara do trilho, em modo automatico.
         Ride ride;
-        if (shot == Shot::None || followAt >= 0.0f) camera.setMode(CameraMode::FollowTrail);
+        // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
+        CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
+        if (shot == Shot::None || followAt >= 0.0f) camera.setMode(trailView);
         if (followAt >= 0.0f) {
             ride.s = std::min(followAt, trail.length());
             ride.paused = true;  // imagem fixa nesse ponto
         }
         if (shot != Shot::None) ride.paused = true;
         ride.lateral = lateralAt;
+        if (speedAt >= 0.0f) {
+            ride.autoSpeedKmh = speedAt;
+            ride.speed = speedAt / 3.6f;  // em pausa: so serve para a inclinacao
+        }
         Input::printHelp();
 
         if (shot == Shot::Top) {
@@ -340,9 +364,19 @@ int main(int argc, char** argv) {
             // Camara: Tab alterna trilho <-> livre. A livre herda posicao e
             // orientacao (estado partilhado na Camera) -> sem saltos.
             if (Input::wasPressed(Action::ToggleCamera)) {
-                bool toFree = camera.mode() == CameraMode::FollowTrail;
-                camera.setMode(toFree ? CameraMode::Free : CameraMode::FollowTrail);
+                bool toFree = camera.mode() != CameraMode::Free;
+                camera.setMode(toFree ? CameraMode::Free : trailView);
                 std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
+            }
+            // V: 1a <-> 3a pessoa (so com a camara do trilho; na livre nao faz nada).
+            if (Input::wasPressed(Action::ToggleView) && camera.mode() != CameraMode::Free && bike.loaded()) {
+                trailView = trailView == CameraMode::FollowTrail ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
+                camera.setMode(trailView);
+                std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
+            }
+            if (Input::wasPressed(Action::ToggleBike) && bike.loaded()) {
+                showBike = !showBike;
+                std::printf("Bicicleta %s\n", showBike ? "visivel" : "escondida (camara do enunciado, 3.1)");
             }
 
             // Simulacao do trilho
@@ -356,7 +390,8 @@ int main(int argc, char** argv) {
                 std::printf("Loop %s\n", ride.loop ? "ligado" : "desligado");
             }
 
-            const bool onTrail = camera.mode() == CameraMode::FollowTrail;
+            // "No trilho" = 1a ou 3a pessoa: W/S/A/D conduzem a bicicleta.
+            const bool onTrail = camera.mode() != CameraMode::Free;
             // Meia largura do trilho = limite das colisoes: a do trilho VISIVEL
             // (mascara: 1 m; so a fita: 0.75 m). As bordas do debug (T) usam a mesma.
             const float trailHalfWidth = mode == TrailMode::Ribbon ? 0.5f * trail.ribbonWidth : kMaskHalfWidth;
@@ -374,8 +409,12 @@ int main(int argc, char** argv) {
 
             glm::vec2 md = Input::consumeMouseDelta();
             if (shot != Shot::None) md = glm::vec2(0.0f);  // screenshots: imagem determinista
-            if (onTrail) {
-                camera.followTrail(trail, ride, dt, md, Input::secondsSinceMouseMoved());
+            // A bicicleta anima-se sempre (tambem vista da camara livre).
+            if (bike.loaded()) bike.update(trail, ride, dt);
+            if (camera.mode() == CameraMode::FollowTrail) {
+                camera.followTrail(trail, ride, dt, md, Input::secondsSinceMouseMoved(), showBike ? &bike : nullptr);
+            } else if (camera.mode() == CameraMode::ThirdPerson) {
+                camera.followBike(bike, terrain, dt, md, Input::secondsSinceMouseMoved());
             } else {
                 float fwd = float(Input::isDown(Action::Forward)) - float(Input::isDown(Action::Back));
                 float right = float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left));
@@ -463,6 +502,17 @@ int main(int argc, char** argv) {
                 glPolygonOffset(-1.0f, -2.0f);
                 trail.render();
                 glDisable(GL_POLYGON_OFFSET_FILL);
+            }
+
+            // Bicicleta: Phong com as mesmas luz/nevoeiro. Sem culling: o modelo
+            // tem pecas finas (raios, cabos) cujas faces se veem dos dois lados.
+            if (showBike) {
+                GLSLProgram& bp = *programs.bike;
+                bp.use();
+                setSceneUniforms(bp, camera, proj, fog);
+                glDisable(GL_CULL_FACE);
+                bike.render(bp);
+                glEnable(GL_CULL_FACE);
             }
 
             // Skybox: DEPOIS do terreno, para o early-z descartar os pixeis tapados.

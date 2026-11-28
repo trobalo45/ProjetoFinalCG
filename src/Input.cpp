@@ -25,7 +25,8 @@ struct Binding {
 };
 
 const Binding kBindings[] = {
-    {Action::ToggleCamera, {GLFW_KEY_TAB, 0}, 0, "Tab", "alternar camara: trilho (1a pessoa) / livre", "Camara"},
+    {Action::ToggleCamera, {GLFW_KEY_TAB, 0}, 0, "Tab", "alternar camara: trilho / livre", "Camara"},
+    {Action::ToggleView, {GLFW_KEY_V, 0}, 0, "V", "trilho: 1a pessoa / 3a pessoa", "Camara"},
     {Action::ToggleAutopilot, {GLFW_KEY_P, 0}, 0, "P", "piloto automatico: auto / manual", "Trilho"},
     {Action::SpeedUp, {0, 0}, '+', "+", "auto: mais 2 km/h", "Trilho"},
     {Action::SpeedDown, {0, 0}, '-', "-", "auto: menos 2 km/h", "Trilho"},
@@ -48,6 +49,7 @@ const Binding kBindings[] = {
     {Action::Carve, {GLFW_KEY_G, 0}, 0, "G", "escavar o trilho no terreno", "Extras"},
     {Action::ToggleSkybox, {GLFW_KEY_K, 0}, 0, "K", "skybox on/off (off = fundo liso)", "Extras"},
     {Action::ToggleBob, {GLFW_KEY_B, 0}, 0, "B", "camera bobbing on/off (camara do trilho)", "Extras"},
+    {Action::ToggleBike, {GLFW_KEY_N, 0}, 0, "N", "mostrar / esconder a bicicleta", "Extras"},
 };
 
 bool g_keyDown[GLFW_KEY_LAST + 1] = {};

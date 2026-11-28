@@ -69,7 +69,10 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - Screenshots:         make screenshots   (gera as imagens em docs/, JPG q90)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
                        --debug, --carve, --no-sky, --lateral <m>,
+                       --speed <km/h>, --view first|third, --no-bike,
                        --screenshot[-top|-ground] f.png
+- Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
+  brew install --cask blender)
 - Ferramentas Python (tools/): criar o venv com
     python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements.txt
   depois: make heightmap (gera o terreno) e make trail (gera o trilho).
@@ -96,6 +99,9 @@ BikeTrail/
   src/TrailMask.{h,cpp}   máscara do trilho (técnica principal)
   src/Input.{h,cpp}       tabela única tecla → ação + ajuda (H)
   src/Skybox.{h,cpp}      skybox: cubo + cubemap (adaptado do Cookbook, Fase 4)
+  src/Bike.{h,cpp}        bicicleta 3D: rig, 7 peças, animação, hierarquia de
+                          transformações (Fase 5)
+  src/ObjMesh.{h,cpp}     leitor de .obj (adaptado do Cookbook, Fase 5)
   src/ (Cookbook)         adaptados de ingredients/: Shader.{h,cpp} (classe
                           GLSLProgram), Texture.{h,cpp}, TriangleMesh.{h,cpp},
                           Drawable.h, GLCommon.h (era cookbookogl.h), e
@@ -103,15 +109,21 @@ BikeTrail/
                           topo de cada um; texto completo em src/LICENSE_COOKBOOK.txt
   shaders/                terrain.vert/.frag (terreno + máscara), trail.frag
                           (fita), debug.vert/.frag (pontos e curvas),
-                          skybox.vert/.frag (céu, adaptados do Cookbook cap. 5)
+                          skybox.vert/.frag (céu, adaptados do Cookbook cap. 5),
+                          bike.vert/.frag (bicicleta: Phong + Base_Color)
   assets/heightmaps/      heightmap provisório (gerado)
   assets/trails/          default.txt (pontos de controlo "x z" em metros)
   assets/textures/        relva Grass004 e terra batida Ground054
                           (ambientCG, ambas CC0)
   assets/skybox/          cubemap "Drakensberg Solitary Mountain" (Poly Haven,
                           CC0), 6 faces JPG 1024², geradas a partir do HDRI
+  assets/bike/            bicicleta "MTB Mongoose Tyax" de Saushkin (Sketchfab,
+                          CC BY 4.0, crédito em CREDITOS.txt): 7 .obj,
+                          bike_rig.txt (eixos), texturas. O zip/.fbx original
+                          fica fora do git.
   tools/                  gen_heightmap.py, gen_trail.py, hdri_to_cubemap.py
-                          (HDRI .hdr → 6 faces do cubemap)
+                          (HDRI .hdr → 6 faces do cubemap), prepare_bike.py
+                          (Blender headless: separa a bicicleta em peças)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -172,6 +184,17 @@ BikeTrail/
   0,35 s sem controlo. Distância ao eixo = |d| pela curva (exata e com
   sinal; a máscara erra até 0,6 m). Câmara à altura do terreno no ponto
   desviado. Em auto, d volta a 0.
+- Bicicleta (Fase 5): o .fbx (1 objeto, 379 partes soltas) é separado em 7
+  peças pelo Blender (tools/prepare_bike.py; make bike), reescalado para
+  1,2 m entre eixos, cada peça com a origem no seu eixo. Na app:
+  M (bicicleta, assente nas 2 rodas, pitch + inclinação) × local de cada
+  peça (hierarquia: a roda da frente é filha da direção, os pedais do
+  pedaleiro). Rodas v/r, pedaleiro com a fase do bobbing (agora no Ride),
+  guiador atan(L·κ), inclinação atan(v²κ/g) (±35°). 1.ª pessoa: olhos na
+  bicicleta, FOV 70°, vista inclina 50% da bicicleta. 3.ª pessoa nova
+  (V). N esconde a bicicleta e volta à câmara exata do enunciado (3.1).
+  CRÉDITO OBRIGATÓRIO (CC BY): "MTB Mongoose Tyax" de Saushkin, Sketchfab,
+  CC BY 4.0 — tem de ir para o README.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -182,6 +205,8 @@ BikeTrail/
 5. TECLAS ATUAIS
 --------------------------------------------------------------------------
 Tab        câmara do trilho <-> câmara livre
+V          câmara do trilho: 1.ª pessoa <-> 3.ª pessoa
+N          mostrar / esconder a bicicleta
 P          automático <-> manual
 W / S      (manual) acelerar / travar e marcha-atrás lenta
 + / -      velocidade do modo automático
@@ -216,6 +241,8 @@ FEITO
   [x] Fase 4, extra 2 — camera bobbing (B)
   [x] Fase 4, extra 3 — colisões com os limites do trilho (A/D em manual)
       → SECÇÃO 4 DO ENUNCIADO COMPLETA
+  [x] Enunciado lido; checklist do NOTAS.md conferida com o PDF
+  [x] Fase 5 — bicicleta 3D (N), 1.ª / 3.ª pessoa (V)
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -226,19 +253,21 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       do ritmo e se 2,5 cm é a amplitude certa
   [ ] A/D em manual: sensação da inércia, bater nas bordas (título
       "COLISÃO!", -30%), A/D na câmara livre continuam a mover a câmara
+  [ ] Fase 5 a andar: rodas/pedais/guiador a mexer, V e Tab (voltar à
+      vista certa), N, órbita do rato na 3.ª pessoa, FPS com a bicicleta,
+      enjoo da inclinação da vista (leanFollow = 50%)
 
 PRÓXIMO
-  [ ] Fase 5 — bicicleta em .obj (ver plano)
+  [ ] Fase 6 — HUD (ver plano)
 
 
 --------------------------------------------------------------------------
 7. PLANO (ordem combinada)
 --------------------------------------------------------------------------
 Fase 4  Extras do enunciado: skybox, bobbing, colisões.
-Fase 5  Bicicleta em .obj (BTT, CC0/CC-BY, com rodas/pedais/guiador
-        separados): 1.ª pessoa (vê-se o guiador) + 3.ª pessoa; rodas a
-        girar (w = v/r), pedais, guiador a virar com a curvatura,
-        inclinação nas curvas (tan(theta) = v^2 * k / g). Ciclista opcional.
+Fase 5  FEITA: bicicleta 3D (ver secção 4). Falta (opcional): ciclista,
+        sombra da bicicleta (shadow mapping), normal mapping (tangentes
+        já geradas).
 Fase 6  HUD: minimapa circular (2.º viewport + projeção ortográfica vista
         de cima, trilho percorrido noutra cor, seta do ciclista) com
         bússola à volta (heading-up / north-up); painel com velocidade,
@@ -267,7 +296,8 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 [ ] Arranjar o interpolationspline3D.zip e integrar a spline do professor.
 [ ] Registo na DGT e download do MDT da zona Covilhã / Serra da Estrela.
 [ ] Escolher um trilho real de BTT da zona (Wikiloc/Strava) e exportar o GPX.
-[ ] Escolher o modelo .obj da bicicleta.
+[ ] README com os créditos (bicicleta CC BY: obrigatório; texturas e
+    skybox CC0: cortesia; Cookbook MIT).
 
 
 --------------------------------------------------------------------------
@@ -320,3 +350,10 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              NOTAS.md conferida com o PDF e reescrita pela estrutura do
              enunciado (pedido vs além do pedido); secção 1 deste ficheiro
              corrigida.
+28 nov 2026  Fase 5: bicicleta 3D ("MTB Mongoose Tyax", Saushkin, CC BY 4.0)
+             separada em 7 peças pelo Blender (tools/prepare_bike.py),
+             ObjMesh do Cookbook, hierarquia de transformações, rodas,
+             pedaleiro, pedais, guiador e inclinação animados; 1.ª pessoa
+             na bicicleta e 3.ª pessoa nova (V); N esconde a bicicleta.
+             Fase da pedalada passou da Camera para o Ride. *.fbx no
+             .gitignore. Blender 5.3 instalado (Homebrew).

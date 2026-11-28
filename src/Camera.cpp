@@ -1,6 +1,8 @@
 #include "Camera.h"
 
+#include "Bike.h"
 #include "Ride.h"
+#include "Terrain.h"
 #include "Trail.h"
 
 #include <algorithm>
@@ -30,6 +32,9 @@ void Camera::setMode(CameraMode m) {
     // nao muda: com o nevoeiro, a 20 km ja nao se ve nada.
     nearPlane = (m == CameraMode::Free) ? 1.0f : 0.1f;
     followInit_ = false;  // ao entrar no trilho, a direcao comeca sem suavizacao
+    chaseInit_ = false;
+    roll_ = 0.0f;
+    currentFov_ = fovDeg;
 }
 
 // ------------------------------------------------------------------ Free
@@ -49,39 +54,38 @@ void Camera::rotate(float dx, float dy) {
 }
 
 // ------------------------------------------------------------------ FollowTrail
-// Ponto do trilho a distancia x (desviado 'lateral' m para a direita),
-// prolongado em linha reta depois do fim: assim, perto do fim, o alvo continua
-// 8 m a frente em vez de "colar" ao ultimo ponto (o que faria a camara olhar
-// cada vez mais para baixo).
-static glm::vec3 trailPointExtended(const Trail& trail, float x, float lateral) {
-    float L = trail.length();
-    if (x <= L) return trail.pointAt(std::max(x, 0.0f), lateral);
-    return trail.pointAt(L, lateral) + trail.tangentAt(L) * (x - L);
-}
-
 void Camera::followTrail(const Trail& trail, const Ride& ride, float dt, const glm::vec2& mouseDelta,
-                         double mouseIdle) {
+                         double mouseIdle, const Bike* bike) {
     const glm::vec3 up(0, 1, 0);
     const float s = ride.s;
     // Em pausa (ou no fim) o bobbing tem de se extinguir: velocidade 0.
     const float speed = ride.paused || ride.finished ? 0.0f : ride.speed;
-    // s "saltou" (inicio, Backspace, loop, --follow, Tab): sem suavizacao nem bobbing neste frame.
+    // s "saltou" (inicio, Backspace, loop, --follow, Tab): sem suavizacao neste frame.
     const bool jumped = !followInit_ || std::fabs(s - lastS_) > 5.0f || dt > 0.5f;
-    const float ds = jumped ? 0.0f : s - lastS_;
 
     // Posicao: o trilho ASSENTE (altura exata dos triangulos) + altura dos olhos.
     // E a formula do enunciado, pos = P(t) + up*h, com t = tFromDistance(s).
     // Com desvio lateral d (extra 3): P(s) + B*d, e a altura vem do terreno no
     // ponto DESVIADO (numa encosta lateral, a camara sobe/desce com o chao).
     pos_ = trail.pointAt(s, ride.lateral) + up * eyeHeight;
+    // Com a bicicleta (Fase 5): olhos do ciclista, presos a bicicleta (que ja
+    // esta em P(s) com o desvio d, o pitch e a inclinacao). Mais estreito do que
+    // o enunciado (a 1.7 m por cima de P(s)), mas e o que se ve de cima dela.
+    if (bike) pos_ = bike->eyeWorld();
+    // A vista inclina so uma FRACAO da bicicleta: inclinar 100% (ate 35 graus)
+    // enjoa; 50% ainda da a sensacao de curva.
+    roll_ = bike ? leanFollow * bike->lean() : 0.0f;
+    currentFov_ = bike ? bikeFov : fovDeg;
 
-    // Alvo: P(s + ds), como no enunciado (prolongado em reta depois do fim).
+    // Alvo: P(s + ds), como no enunciado. Prolongado em linha reta depois do
+    // fim (pointAtExtended): perto do fim o alvo continua 8 m a frente em vez de
+    // "colar" ao ultimo ponto (a camara olharia cada vez mais para baixo).
     // Com desvio, o alvo e desviado pelo d PREVISTO daqui a ds metros
     // (d + ds * vd/v): olha-se para onde se vai, e a vista vira ao desviar.
     float aheadLat = ride.lateral;
     if (std::fabs(ride.speed) > 0.5f)
         aheadLat += std::clamp(ride.latVel / std::fabs(ride.speed), -0.3f, 0.3f) * lookAhead;
-    glm::vec3 target = trailPointExtended(trail, s + lookAhead, aheadLat) + up * targetHeight;
+    glm::vec3 target = trail.pointAtExtended(s + lookAhead, aheadLat) + up * targetHeight;
     // targetHeight = 0: alvo no chao (olhar ~12 graus para baixo, para o trilho
     // a 8 m). Com targetHeight = eyeHeight o olhar seria paralelo ao chao.
     glm::vec3 rawDir = glm::normalize(target - pos_);
@@ -109,6 +113,9 @@ void Camera::followTrail(const Trail& trail, const Ride& ride, float dt, const g
     const glm::vec3& d = smoothDir_;
     float baseYaw = glm::degrees(std::atan2(d.z, d.x));
     float basePitch = glm::degrees(std::asin(std::clamp(d.y, -1.0f, 1.0f)));
+    // Na bicicleta, o ciclista olha um pouco mais para baixo (o pneu da frente
+    // fica no fundo da imagem, por baixo da coroa da suspensao).
+    if (bike) basePitch -= bikeLookDown;
 
     // "Cabeca": o rato desvia o olhar RELATIVAMENTE a direcao do trilho, com
     // limites. Sem mexer o rato durante headReturnDelay s, volta ao centro com
@@ -127,11 +134,10 @@ void Camera::followTrail(const Trail& trail, const Ride& ride, float dt, const g
     updateVectors();
 
     // ---- Camera bobbing ----
-    // Fase: avanca com a distancia percorrida (|ds|, tambem em marcha-atras),
-    // nao com o tempo. A 20 km/h: 5.56 / 2.1 = 2.6 Hz vertical, 1.3 Hz lateral;
-    // a 40 km/h o dobro. Parado, a fase congela.
-    const float twoPi = 6.28318531f;
-    bobPhase_ = std::fmod(bobPhase_ + twoPi * std::fabs(ds) / bobStride, 2.0f * twoPi);
+    // Fase: a da pedalada (Ride::cadencePhase), que avanca com a distancia
+    // percorrida, nao com o tempo. A 20 km/h: 5.56 / 2.1 = 2.6 Hz vertical,
+    // 1.3 Hz lateral; a 40 km/h o dobro. Parado, a fase congela.
+    const float bobPhase = ride.cadencePhase;
     // Amplitude: g segue o alvo (|v| / bobFullSpeed, ou 0 em pausa/desligado)
     // com o mesmo filtro exponencial do olhar -> sem saltos ao parar, ao
     // arrancar ou ao carregar em B, e independente dos FPS.
@@ -144,8 +150,51 @@ void Camera::followTrail(const Trail& trail, const Ride& ride, float dt, const g
     // So a POSICAO muda: a direcao (front_) ja foi calculada a partir da posicao
     // sem bobbing, por isso o olhar suavizado e exatamente o mesmo da Fase 3 e o
     // tremor resolvido la nao volta. A view = lookAt(pos, pos + front) e uma translacao pura.
-    pos_ += up * (bobAmplitude * bobGain_ * std::sin(bobPhase_))
-          + side * (bobSideAmplitude * bobGain_ * std::sin(0.5f * bobPhase_));
+    pos_ += up * (bobAmplitude * bobGain_ * std::sin(bobPhase))
+          + side * (bobSideAmplitude * bobGain_ * std::sin(0.5f * bobPhase));
+}
+
+// ------------------------------------------------------------------ ThirdPerson
+void Camera::followBike(const Bike& bike, const Terrain& terrain, float dt, const glm::vec2& mouseDelta,
+                        double mouseIdle) {
+    const glm::vec3 up(0, 1, 0);
+    roll_ = 0.0f;
+    currentFov_ = fovDeg;
+    // Alvo: centro da bicicleta, um pouco a frente (ve-se para onde vai).
+    glm::vec3 center = bike.toWorld(glm::vec3(0.6f, 0.8f, 0.0f));
+    glm::vec3 fwd = bike.forward();
+    glm::vec3 fwdH = glm::length(glm::vec2(fwd.x, fwd.z)) > 1e-4f ? glm::normalize(glm::vec3(fwd.x, 0, fwd.z))
+                                                                  : glm::vec3(1, 0, 0);
+    // Orbita com o rato: mesmos desvios (e o mesmo regresso) da cabeca na 1a pessoa.
+    headYaw_ = std::clamp(headYaw_ + mouseDelta.x * sensitivity, -180.0f, 180.0f);
+    headPitch_ = std::clamp(headPitch_ - mouseDelta.y * sensitivity, -15.0f, 60.0f);
+    if (mouseIdle > headReturnDelay) {
+        float k = std::exp(-dt / headReturnTime);
+        headYaw_ *= k;
+        headPitch_ *= k;
+    }
+    // Posicao desejada em coordenadas esfericas a volta do centro:
+    //   d = -fwdH rodado de yaw em torno de Y, elevado de (elevacao + pitch).
+    float yaw = glm::radians(headYaw_), elev = glm::radians(std::clamp(chaseElevation + headPitch_, 2.0f, 80.0f));
+    glm::vec3 back = -fwdH;
+    glm::vec3 side = glm::cross(up, back);  // perpendicular horizontal
+    glm::vec3 horiz = back * std::cos(yaw) + side * std::sin(yaw);
+    glm::vec3 desired = center + (horiz * std::cos(elev) + up * std::sin(elev)) * chaseDistance;
+
+    // Seguir com atraso (filtro de 1a ordem, independente dos FPS); "snap" ao
+    // entrar no modo ou quando a bicicleta salta (Backspace, loop).
+    if (!chaseInit_ || glm::length(desired - chasePos_) > 20.0f || dt > 0.5f) {
+        chasePos_ = desired;
+        chaseInit_ = true;
+    } else {
+        chasePos_ += (desired - chasePos_) * (1.0f - std::exp(-dt / chaseSmoothTime));
+    }
+    // Nunca dentro do terreno (numa encosta atras da bicicleta isso acontecia).
+    float ground = terrain.heightAt(chasePos_.x, chasePos_.z) + 0.5f;
+    if (chasePos_.y < ground) chasePos_.y = ground;
+
+    pos_ = chasePos_;
+    lookAt(center + fwdH * 1.0f);
 }
 
 // ------------------------------------------------------------------ comum
@@ -168,8 +217,16 @@ void Camera::updateVectors() {
 
 // view = lookAt(pos, target, up) com target = pos + front. Em FollowTrail, sem
 // desvio da cabeca, front = normalize(alvo - pos), ou seja, exatamente o lookAt do enunciado.
-glm::mat4 Camera::view() const { return glm::lookAt(pos_, pos_ + front_, glm::vec3(0, 1, 0)); }
+// Com roll (1a pessoa na bicicleta inclinada): o "cima" passado ao lookAt e
+// rodado de roll_ em torno de front (formula de Rodrigues, com k = front e
+// up . front ignorado, porque o lookAt so usa a parte perpendicular).
+glm::mat4 Camera::view() const {
+    glm::vec3 up(0, 1, 0);
+    if (roll_ != 0.0f) up = up * std::cos(roll_) - right_ * std::sin(roll_);
+    return glm::lookAt(pos_, pos_ + front_, up);
+}
 
 glm::mat4 Camera::projection(float aspect) const {
-    return glm::perspective(glm::radians(fovDeg), aspect, nearPlane, farPlane);
+    float fov = mode_ == CameraMode::Free ? fovDeg : currentFov_;
+    return glm::perspective(glm::radians(fov), aspect, nearPlane, farPlane);
 }

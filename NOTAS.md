@@ -36,7 +36,7 @@ Base: `ingredients/` do repositório *OpenGL 4 Shading Language Cookbook, 3rd Ed
 | `trianglemesh.{h,cpp}`, `drawable.h` | `TriangleMesh.{h,cpp}`, `Drawable.h` | GLEW; membros inicializados; classe não copiável |
 | `stb/stb_image.h`, `stb/stb_image_write.h` | `src/stb/` | sem alterações (domínio público) |
 
-`skybox` entrou na Fase 4 (ver "Extra 1: skybox"); `objmesh` ainda não foi copiado (só entra com a bicicleta).
+`skybox` entrou na Fase 4 (ver "Extra 1: skybox") e `objmesh` na Fase 5 (ver "Fase 5: bicicleta 3D").
 
 ### Heightmap
 - **Formato**: PNG em tons de cinzento, **16 bits** (65 536 níveis), 1025x1025 (= 2¹⁰+1 → 1024x1024 quadrados). Branco = pico, preto = vale.
@@ -380,6 +380,7 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 | F / R / T / H / Esc | wireframe / recarregar shaders / debug do trilho / ajuda / sair |
 | M / G | extras: máscara → fita → ambas / escavar |
 | K / B (Fase 4) | skybox on/off / camera bobbing on/off |
+| V / N (Fase 5) | trilho: 1.ª / 3.ª pessoa / bicicleta visível ou escondida |
 | A / D (Fase 4) | manual, câmara do trilho: desviar para a esquerda / direita (na câmara livre continuam a mover a câmara) |
 
 **Título da janela** (2×/s): `camara trilho (1a pessoa) | auto | 20.0 km/h | 1.23 / 7.14 km | alt 312 m | 60 FPS`, ou seja, modo de câmara, auto/manual (+ pausa/fim/loop), velocidade, distância percorrida / total, altitude do trilho (ou da câmara, no modo livre) e FPS.
@@ -544,6 +545,119 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 
 ---
 
+## Fase 5: bicicleta 3D (extra)
+
+> **Extra, não é requisito.** O enunciado só refere "first-person or third-person" na introdução. A câmara do enunciado (3.1) continua disponível: **N** esconde a bicicleta e a câmara volta a ser exatamente a da Fase 3/4 (verificado: o screenshot com `--no-bike` é igual, píxel a píxel, ao `docs/fase4_skybox.jpg`).
+
+### Modelo e crédito
+**"MTB Mongoose Tyax"** de **Saushkin** (Sketchfab), licença **CC BY 4.0** (é obrigatório dar o crédito; o uso comercial é permitido): https://sketchfab.com/3d-models/mtb-mongoose-tyax-d5c7ab157aa84eb08e2deaee6165e764. O crédito e as alterações estão também em `assets/bike/CREDITOS.txt` (e vão para o README).
+
+O zip original (`source/MTB_mongoose_tyax.fbx`, 75 969 triângulos, **um só objeto** com 379 partes soltas, 1 material, texturas PBR de 2048²) fica fora do git (`*.zip`, `*.fbx` no `.gitignore`). Vão para o git: os 7 `.obj`, o `bike_rig.txt`, as texturas e o `CREDITOS.txt`.
+
+### Separar as peças (`tools/prepare_bike.py`, Blender 5.3 em modo headless)
+O script corre em duas fases: em Python normal (Pillow), descomprime o zip, converte as texturas (Base_Color, Roughness, Metallic → JPG q90; o **Normal_OpenGL fica PNG**, porque a compressão JPG estraga as normais) e chama `blender -b --factory-startup -P tools/prepare_bike.py -- …`. Dentro do Blender (`bpy`): importa o `.fbx`, aplica a escala (o objeto vem com 0,01: cm → m) e faz `mesh.separate(type='LOOSE')`. Cada peça é classificada pela sua **caixa envolvente**:
+
+| Grupo | Regra | Peças | Triângulos |
+|---|---|---|---|
+| roda da frente | centrada no eixo da frente (< 2 cm) + raios (6 vértices, diagonal > 25 cm, dentro do raio da roda) | 36 (pneu, aro, cubo, disco + 32 raios) | 4 188 |
+| roda de trás | idem, eixo de trás | 42 (+ cassete de 6 carretos) | 11 866 |
+| pedaleiro | centrado no eixo do pedaleiro + braços (à altura do eixo, > 10 cm) | 25 | 9 156 |
+| pedal esq./dir. | **cortados dos braços**: as faces com `|y|` maior do que a do braço junto ao eixo | 1 + 1 | 422 + 422 |
+| direção | tudo à frente de x = 0,40 m (forqueta, coroa, avanço, guiador, manetes, pinça da frente) | 12 | 7 695 |
+| quadro | o resto (inclui corrente, desviador, pinça de trás, cabos) | 264 | 42 220 |
+
+A soma dá exatamente os 75 969 triângulos do original. As referências **não estão escritas à mão**, são detetadas na geometria:
+- **Eixos das rodas**: o centro das duas peças redondas (largura = altura) com maior diâmetro, os pneus. Sem a condição "redondas" apanhavam-se os cabos, que são mais compridos do que uma roda.
+- **Pedaleiro**: o centro do prato (a maior peça redonda entre as rodas, abaixo dos eixos).
+- **Eixo da direção**: PCA (SVD) dos vértices da forqueta, cujas pernas são paralelas ao eixo, com a componente lateral anulada por simetria. Dá **68,9° com a horizontal**, um ângulo de direção típico de BTT (67–70°). O pivô é o ponto do eixo mais próximo do eixo da roda da frente.
+- Erros encontrados com o render de verificação e corrigidos: os raios na diagonal tinham só ~0,24 m em x e em z e ficavam no quadro. Passou a medir-se a diagonal da caixa.
+
+**Mudança de eixos e escala**: o `.fbx` tem Z para cima, Y lateral e a frente para −X. O espaço da bicicleta é **+X frente, +Y cima, +Z direita**, com origem no chão por baixo do eixo de trás:
+```
+local = s · R · (p − G),   R: (X, Y, Z) → (−X, Z, Y)   (det R = +1: é uma rotação, não um espelho)
+G = eixo_trás − raio · Z   (contacto da roda de trás),   s = 1,20 m / 1,413 m = 0,849
+```
+O modelo tinha 1,41 m entre eixos, ~1,2× uma BTT real. Cada `.obj` é exportado com a origem **no seu eixo de rotação** (centro da roda, eixo do pedaleiro, pivô da direção, eixo do pedal), e o `bike_rig.txt` diz onde fica cada eixo no espaço da bicicleta, mais o vetor do eixo da direção, (−0,360, 0,933, 0).
+
+**Render de verificação** (`docs/fase5_pecas_lado.jpg`, `docs/fase5_pecas_34.jpg`): os `.obj` exportados são reimportados e montados com as posições do `bike_rig.txt`, com uma cor por grupo. Confirma ao mesmo tempo a separação e o rig. Ver `make bike`.
+
+### Carregar: `ObjMesh` (Cookbook)
+`src/ObjMesh.{h,cpp}`, adaptado de `ingredients/objmesh` (licença MIT no topo). Lê `v`/`vt`/`vn`/`f`, triangula as faces em leque e cria um vértice de VBO por combinação distinta "posição/UV/normal". Alterações: sem a versão com adjacência nem o centrar; devolve `nullptr` em vez de `exit(1)`; `unordered_map` em vez de `std::map` (procura O(1) em vez de O(log n) por vértice); tangentes protegidas contra UVs degenerados (o original dividia por zero).
+
+**Tangentes**: já são geradas (atributo 3, `vec4` com a orientação da bitangente em `w`) e passadas pelo `bike.vert`, para o futuro extra de normal mapping:
+```
+[q1 q2] = [T B] · [[s1 s2], [t1 t2]]   →   T = (t2·q1 − t1·q2) / (s1·t2 − s2·t1),   depois Gram-Schmidt com N
+```
+
+### Hierarquia de transformações (transformações compostas)
+Cada peça é desenhada com `uModel = M · L_peça`, onde **M** coloca a bicicleta no mundo e **L** é a transformação local da peça. As transformações locais são **compostas** (lidas da direita para a esquerda: primeiro roda-se a peça à volta da sua origem, que é o seu eixo, e depois leva-se esse eixo para o sítio):
+```
+quadro       M
+roda_trás    M · T(eixo_trás) · Rz(−θ_rodas)
+pedaleiro    M · T(pedaleiro) · Rz(−θ_ped)
+pedal        M · T(pedaleiro) · Rz(−θ_ped) · T(pedal − pedaleiro) · Rz(+θ_ped)
+direção      M · T(pivô) · R(eixo_dir, δ)
+roda_frente  M · T(pivô) · R(eixo_dir, δ) · T(eixo_frente − pivô) · Rz(−θ_rodas)
+```
+- É uma **árvore**: a roda da frente é filha da direção (vira com o guiador e roda à volta do seu eixo), e os pedais são filhos do pedaleiro (vão na ponta do braço). Em código, `partMatrix(FrontWheel)` começa por `partMatrix(Steering)`.
+- **Pedais sempre na horizontal**: herdam `Rz(−θ)` do pai e aplicam `Rz(+θ)`, logo a rotação total é a identidade e só a translação (a ponta do braço) é herdada. Medido: desvio máximo de 0,03° em relação ao quadro (arredondamento do `float`).
+- **Sentidos**: com +X à frente e +Y para cima, rolar para a frente é rodar no sentido horário visto da direita (+Z), ou seja, `Rz(−θ)`. A direção roda em torno do eixo inclinado (`glm::rotate` com eixo arbitrário), que passa pelo pivô.
+- **Normais**: `uNormalMatrix = (M·L)⁻ᵀ`. Como só há rotações e translações (a escala foi aplicada no `.obj`), é igual a `mat3(M·L)`, mas fica a fórmula geral.
+
+**Matriz da bicicleta M** (assente nas duas rodas):
+```
+P_trás  = P(s, d)                         (trilho assente, com o desvio lateral d da Fase 4)
+P_frente = P(s + L, d + L·v_d/|v|)        (L = 1,2 m; d previsto: a bicicleta aponta para onde se desvia)
+f  = normalize(P_frente − P_trás)         (frente, com o pitch do terreno)
+r0 = normalize(f × up),   u0 = r0 × f     (direita horizontal e "cima" perpendicular a f)
+u  = u0·cos φ − r0·sin φ,   r = r0·cos φ + u0·sin φ      (inclinação φ em torno de f; + = esquerda)
+M  = [ f | u | r | P_trás ]               (colunas: X, Y, Z da bicicleta e origem)
+```
+- Inclina-se em torno da **linha de contacto** com o chão (a origem do espaço da bicicleta está no chão), como uma bicicleta real. `u` e `r` continuam ortonormados: `u·r = −cos φ sin φ + sin φ cos φ = 0` (medido: erro < 10⁻⁶).
+- Perto do fim do trilho, `P_frente` usa `Trail::pointAtExtended`, que prolonga o trilho em reta segundo a tangente final (também usado agora pelo alvo da câmara).
+- **Contacto das rodas** (medido no trilho todo a 25 km/h): o ponto mais baixo da roda de trás fica a 0,000 m do terreno; o da frente a 0,000 m (mediana e p99), no máximo 5 mm, nas curvas mais fechadas, onde a corda entre as rodas difere do arco.
+- **Pitch do quadro**: segue o terreno, que é linear por triângulos, por isso a velocidade de pitch muda bruscamente quando uma roda passa uma aresta (aceleração angular p99 de 190 °/s²). É o comportamento de uma bicicleta sem suspensão num chão poligonal; suavizá-lo afastaria as rodas do chão. Na 1.ª pessoa isto **não** passa para a vista (ver abaixo).
+
+### Animação
+| Peça | Fórmula | Verificação (programa de teste) |
+|---|---|---|
+| Rodas | `θ += (v / r)·dt`, r = 0,378 m (rolar sem escorregar; em marcha-atrás roda ao contrário) | 1 s a 20 km/h: −14,683 rad (v/r = 14,682) |
+| Pedaleiro | `θ_ped = φ / 2`, com φ = `Ride::cadencePhase` | 79 rpm a 20 km/h |
+| Guiador | `δ = atan(L·κ)`, limitado a ±30°, filtro de 1.ª ordem (τ = 0,2 s) | curva de 21,8 m: 3,1° (teoria 3,1–3,2°) |
+| Inclinação | `φ = atan(v²·κ / g)`, limitada a ±35°, filtro (τ = 0,3 s) | 10/20/30/40 km/h: 2,1/8,1/17,6/29,1° (teoria 2,1/8,2/18,0/29,9°) |
+
+- **Cadência partilhada**: a fase da pedalada passou da `Camera` para o `Ride` (`cadencePhase`, 2π a cada 2,1 m de distância, em [0, 4π)). O bobbing usa `sin(φ)` (2× por volta, um impulso de cada perna) e o pedaleiro `φ/2` (1 volta), por isso o "sobe e desce" da vista condiz com as pedaladas. As medições do bobbing da Fase 4 repetiram-se iguais depois da mudança.
+- **Curvatura κ** (`Trail::curvatureAt`): curvatura horizontal com sinal do trilho, a meio da bicicleta. É a variação do rumo entre `s − 3 m` e `s + 3 m`, `atan2(cross.y, dot)/6 m`, positiva para a esquerda (com +X à frente e +Z à direita, `cross(X, −Z).y = +1`). Com o desvio lateral soma-se a curvatura do desvio: o rumo relativo ao trilho é `ψ = atan(v_d/v)` e `dψ/ds = (dψ/dt)/v`.
+- **Guiador**: o modelo cinemático da bicicleta (rodas sem escorregar, centro de rotação no prolongamento do eixo de trás) dá `tan δ = L·κ`. Com L = 1,2 m, mesmo a curva mais apertada (21 m) só pede 3°, e é por isso que o guiador quase não mexe. Os ±30° só contam com desvios bruscos (A/D).
+- **Inclinação**: em equilíbrio numa curva, a resultante do peso `m·g` e da força centrípeta `m·v²·κ` tem de passar pelo contacto das rodas, logo `tan φ = v²κ/g`. Os pequenos desvios em relação à teoria na tabela são o filtro ainda a convergir (o raio muda ao longo da curva).
+- Os filtros usam `1 − e^(−dt/τ)` como os da Fase 3: inclinação após 3 s de curva a 30 km/h = 17,555 / 17,547 / 17,538° a 30 / 60 / 144 FPS. Quando `s` salta (Backspace, loop, `--follow`) fazem *snap* para o valor alvo. Em pausa, a bicicleta fica como está (não se endireita).
+- **Desvio lateral (Fase 4)**: a bicicleta usa o mesmo `d` (roda de trás em `P(s, d)`); a da frente usa o `d` previsto, por isso, ao carregar em A/D, a bicicleta vira e o guiador acompanha.
+
+### Câmaras
+- **1.ª pessoa com bicicleta** (`Camera::followTrail(…, &bike)`): os olhos ficam presos à bicicleta, em `(0,30; 1,50; 0)` no espaço dela (por cima do tubo superior, 0,75 m atrás do pivô da direção). A direção do olhar é a da Fase 3 (alvo `P(s + 8 m)`, suavizado), mais **5° para baixo** e **FOV de 70°** (60° na câmara do enunciado), para se ver o guiador, a suspensão e o topo do pneu da frente (ver `docs/fase5_primeira_pessoa.jpg`). Com 60° e o olhar a −12° o pneu ficava fora da imagem.
+- **Inclinação da vista**: a vista inclina **50%** da bicicleta (`leanFollow`). Inclinar 100% (até 35°) enjoa; 50% ainda dá a sensação de curva. É feito no `view()` rodando o "cima" do `lookAt` em torno de `front` (Rodrigues; `up' = up·cos ρ − right·sin ρ`).
+- **Não reintroduz tremor**: medido no trilho todo a 20 km/h, sem bobbing. A posição do olho na bicicleta é até mais suave do que `P(s) + 1,7 m` (aceleração vertical máxima de 38 contra 61 m/s²), porque o olho está entre os dois contactos e não por cima de um só. O pitch do olhar fica igual (p99 de 8,9 contra 8,3 °/s²) e o roll da vista é suave (máximo de 5,9 °/s²).
+- **near**: 0,1 m chega. As peças mais próximas do olho (avanço e guiador) estão a mais de 0,6 m.
+- **3.ª pessoa** (`Camera::followBike`, **nova**): o alvo é o centro da bicicleta, `M·(0,6; 0,8; 0)`, 1 m à frente. A posição desejada fica a 4 m do centro, para trás (rumo horizontal) e 18° acima. A câmara segue-a com um filtro de 1.ª ordem (τ = 0,3 s), e por isso não treme com o pitch do quadro e acompanha as curvas "por fora", de forma suave. Faz *snap* quando a bicicleta salta (> 20 m). Nunca entra no terreno (`y ≥ heightAt + 0,5 m`). O rato orbita a câmara (yaw ±180°, pitch −15° a +60°) e, como a cabeça na 1.ª pessoa, volta ao sítio ao fim de 1,5 s sem mexer.
+- **Teclas**: **V** alterna 1.ª ↔ 3.ª pessoa (só com a câmara do trilho; na livre não faz nada). **Tab** continua a alternar trilho ↔ livre e volta à vista do trilho escolhida com V. **N** mostra/esconde a bicicleta; escondida, a 1.ª pessoa volta à câmara do enunciado. W/S/A/D conduzem nas duas vistas do trilho. V e N não estavam atribuídas (confirmado na tabela `kBindings`).
+
+### Desenho (`shaders/bike.{vert,frag}`)
+Phong com a mesma luz, o mesmo sol e o mesmo nevoeiro (`fogColor()` da skybox) do terreno. A cor vem da **Base_Color**. Os mapas Roughness e Metallic do modelo (feitos para PBR) só ajustam o especular:
+```
+expoente  = mix(96, 6, rugosidade)                     (rugoso → brilho largo e fraco)
+cor_spec  = mix(0,04, albedo, metálico) · (1 − 0,8·rugosidade)
+difusa    = albedo · (1 − 0,6·metálico)                (o metal quase não difunde)
+```
+- **Sem back-face culling** na bicicleta: o modelo tem peças finas (raios, cabos) cujas faces se veem dos dois lados. No fragment shader, `if (!gl_FrontFacing) N = −N`.
+- Texturas nas unidades 0–2; o cubemap continua na 3 (ver Fase 4).
+- Custo: 76 k triângulos, 7 draw calls (o terreno tem 2,1 M). Os FPS com a bicicleta ainda não foram medidos numa sessão interativa (ver o título da janela).
+- **Limitação**: não há sombras, por isso a bicicleta não tem sombra no chão (fica para o extra de shadow mapping, cap. 8 do Cookbook).
+
+### Opções novas (screenshots)
+`--speed kmh` (velocidade do ciclista; em pausa só serve para a inclinação), `--view first|third`, `--no-bike`. `docs/fase5_primeira_pessoa.jpg` (meio do trilho, 20 km/h), `docs/fase5_terceira_pessoa_curva.jpg` (curva mais apertada, 21 m de raio, a 30 km/h: 17,6° de inclinação), `docs/fase5_pecas_lado.jpg` e `docs/fase5_pecas_34.jpg` (render das peças).
+
+---
+
 ## Checklist do enunciado
 
 Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).
@@ -552,7 +666,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Enunciado | Estado | Onde / notas |
 |---|---|---|
 | "provide the students with suited tools to master the GLSL **compute shaders**" | **em aberto** | Só aparece nesta frase; nenhum passo pede compute shaders. O macOS fica no GL 4.1 e os compute shaders são do 4.3. Perguntar ao professor. `Terrain::computeNormals` está isolada para poder passar para um compute shader. |
-| aplicação OpenGL de visualização/simulação: "rendering terrain, drawing paths (the trail), and implementing a camera system (first-person or third-person)" | feito | terreno (Fase 1), trilho (Fase 2), câmara em 1.ª pessoa (Fase 3); a 3.ª pessoa entra na Fase 5 |
+| aplicação OpenGL de visualização/simulação: "rendering terrain, drawing paths (the trail), and implementing a camera system (first-person or third-person)" | feito | terreno (Fase 1), trilho (Fase 2), câmara em 1.ª pessoa (Fase 3) e em 3.ª pessoa com a bicicleta (Fase 5, tecla V) |
 
 ### Secção 2: arquitetura ("OpenGL 3.3+", pasta `BikeTrail` com 4 subsistemas)
 | Subsistema (enunciado) | Onde | Como se demonstra |
@@ -572,6 +686,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | (nosso) velocidade uniforme: `t` pelo comprimento de arco | além do pedido | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`); título: +5,56 m/s a 20 km/h |
 | (nosso) suavização do olhar independente dos FPS | além do pedido | `Camera::followTrail` (`1 − e^(−dt/τ)`); medições em "Suavização" |
 | (nosso) "Bike Physics": modo manual com aceleração, travão e atrito | além do pedido | `Ride::update`; P + W/S |
+| (nosso) bicicleta 3D: rodas `v/r`, inclinação `atan(v²κ/g)`, guiador `atan(Lκ)` | além do pedido | `src/Bike.{h,cpp}` (Fase 5); N, V |
 
 ### 3.2 "Create the Terrain"
 | Enunciado | Estado | Onde / notas |
@@ -604,7 +719,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 ### Secção 5: código de referência
 | Enunciado | Estado | Onde |
 |---|---|---|
-| "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"). A 2.ª edição (`daw42/glslcookbook`) ainda não foi usada. |
+| "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, `ObjMesh`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"). A 2.ª edição (`daw42/glslcookbook`) ainda não foi usada. |
 
 ### O que o enunciado **não** diz (para não assumir)
 - Não tem prazo de entrega nem critérios de avaliação.
@@ -620,5 +735,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Nevoeiro exponencial² (desde a Fase 4: cor do horizonte da skybox + desvanecimento no bordo do mapa) | `terrain.frag`, `trail.frag` (`uFogDensity`, `fogColor()`, `uEdgeFade`) | sempre ligado |
 | Skybox / bobbing / colisões (secção 4 do enunciado) | ver a tabela "Secção 4" acima | K / B / A-D em manual |
 | MSAA 4× | `main.cpp` (`GLFW_SAMPLES`) | sempre ligado |
+| Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
+| Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
 | (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |

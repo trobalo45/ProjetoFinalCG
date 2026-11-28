@@ -38,6 +38,13 @@ public:
     bool loop = false;     // no fim: true -> volta ao inicio, false -> para
     bool finished = false;
 
+    // Fase da pedalada (Fase 5): avanca com a DISTANCIA percorrida, 2*pi a
+    // cada strideLength metros; em [0, 4*pi) = uma volta dos pedais. Partilhada
+    // pelo camera bobbing (y ~ sin(fase), 2x por volta) e pelo pedaleiro da
+    // bicicleta (angulo = fase / 2), para condizerem.
+    float cadencePhase = 0.0f;
+    float strideLength = 2.1f;   // m por meia volta dos pedais (4.2 m por volta: 79 rpm a 20 km/h)
+
     float lateral = 0.0f;    // d: m para a direita do eixo (negativo = esquerda)
     float latVel = 0.0f;     // m/s
     bool collided = false;   // houve colisao NESTE update (evento)

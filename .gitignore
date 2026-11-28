@@ -36,3 +36,6 @@ docs/enunciado.pdf
 # --- HDRIs originais (so o cubemap convertido vai para o git) ---
 *.hdr
 *.exr
+
+# --- Modelo da bicicleta: so as pecas exportadas vao para o git ---
+*.fbx

@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap trail screenshots
+.PHONY: all run clean heightmap trail bike screenshots
 
 all: $(TARGET)
 
@@ -42,24 +42,33 @@ heightmap:
 trail:
 	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png -o assets/trails/default.txt
 
+# Separa o modelo da bicicleta em pecas (.obj + bike_rig.txt + texturas) e faz o
+# render de verificacao (docs/fase5_pecas_*.jpg). Precisa do Blender (brew install --cask blender).
+bike:
+	tools/.venv/bin/python tools/prepare_bike.py assets/bike/mtb-mongoose-tyax.zip assets/bike docs
+
 # Screenshots para o relatorio (docs/), em JPG (qualidade 90). Trilho desenhado com a mascara.
 #   fase3_*: camara do trilho; 3572 m = meio, 3670 m = antes da curva mais apertada (89 graus em 60 m)
 #   fase4_*: com/sem skybox (trilho e camara livre); debug com as bordas do trilho (ciclista a +0.6 m)
-#   Nota: regenerar as fases 1-3 agora inclui a skybox (os JPG em docs/ sao os originais de cada fase).
+#   fase5_*: bicicleta em 1a pessoa (meio do trilho) e em 3a pessoa na curva mais apertada (21 m), a 30 km/h
+#   As fases 1-4 levam --no-bike (eram sem bicicleta). Nota: regenerar as fases 1-3 inclui a skybox
+#   (os JPG em docs/ sao os originais de cada fase).
 screenshots: $(TARGET)
-	./$(TARGET) --screenshot docs/fase1_terreno.jpg
-	./$(TARGET) --screenshot-top docs/fase2_aereo.jpg --debug
-	./$(TARGET) --screenshot-ground docs/fase2_chao.jpg
-	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.jpg --mode ribbon
-	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.jpg --mode both
-	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.jpg
-	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.jpg
-	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.jpg
-	./$(TARGET) --follow 3572 --screenshot docs/fase4_skybox.jpg
-	./$(TARGET) --follow 3572 --no-sky --screenshot docs/fase4_sem_skybox.jpg
-	./$(TARGET) --screenshot docs/fase4_skybox_livre.jpg
-	./$(TARGET) --screenshot docs/fase4_sem_skybox_livre.jpg --no-sky
-	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg
+	./$(TARGET) --screenshot docs/fase1_terreno.jpg --no-bike
+	./$(TARGET) --screenshot-top docs/fase2_aereo.jpg --debug --no-bike
+	./$(TARGET) --screenshot-ground docs/fase2_chao.jpg --no-bike
+	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.jpg --mode ribbon --no-bike
+	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.jpg --mode both --no-bike
+	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.jpg --no-bike
+	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.jpg --no-bike
+	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.jpg --no-bike
+	./$(TARGET) --follow 3572 --screenshot docs/fase4_skybox.jpg --no-bike
+	./$(TARGET) --follow 3572 --no-sky --screenshot docs/fase4_sem_skybox.jpg --no-bike
+	./$(TARGET) --screenshot docs/fase4_skybox_livre.jpg --no-bike
+	./$(TARGET) --screenshot docs/fase4_sem_skybox_livre.jpg --no-sky --no-bike
+	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg --no-bike
+	./$(TARGET) --follow 3572 --speed 20 --screenshot docs/fase5_primeira_pessoa.jpg
+	./$(TARGET) --follow 3720 --speed 30 --view third --screenshot docs/fase5_terceira_pessoa_curva.jpg
 
 clean:
 	rm -rf build $(TARGET)

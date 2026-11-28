@@ -57,6 +57,8 @@ void Ride::update(float dt, bool throttle, bool brake, float steer, float L, flo
     }
 
     s += speed * dt;
+    // |v| dt: tambem roda em marcha-atras (fase nunca recua -> sem saltos).
+    cadencePhase = std::fmod(cadencePhase + 6.28318531f * std::fabs(speed) * dt / strideLength, 2.0f * 6.28318531f);  // [0, 4pi)
 
     if (s >= L) {
         if (loop) {

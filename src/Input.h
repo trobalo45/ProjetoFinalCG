@@ -29,7 +29,7 @@ enum class Action {
     // geral
     Wireframe, ReloadShaders, TrailDebug, Help, Quit,
     // extras
-    TrailRenderMode, Carve, ToggleSkybox, ToggleBob,
+    TrailRenderMode, Carve, ToggleSkybox, ToggleBob, ToggleView, ToggleBike,
     Count
 };
 

@@ -310,6 +310,28 @@ glm::vec3 Trail::pointAt(float s, float lateral) const {
     return p;
 }
 
+glm::vec3 Trail::pointAtExtended(float s, float lateral) const {
+    float L = length();
+    if (s <= L) return pointAt(std::max(s, 0.0f), lateral);
+    return pointAt(L, lateral) + tangentAt(L) * (s - L);
+}
+
+float Trail::curvatureAt(float s, float h) const {
+    // Rumo (so XZ) antes e depois de s. O angulo com sinal entre os dois vem de
+    // atan2(cross.y, dot); cross(T1, T2).y > 0 quando T2 vira para a esquerda
+    // de T1 (com +X frente e +Z direita, cross(X, -Z).y = +1).
+    float L = length();
+    float a = std::clamp(s - h, 0.0f, L), b = std::clamp(s + h, 0.0f, L);
+    if (b - a < 1e-3f) return 0.0f;
+    glm::vec3 t1 = tangentAt(a), t2 = tangentAt(b);
+    glm::vec2 u(t1.x, t1.z), v(t2.x, t2.z);
+    if (glm::length(u) < 1e-6f || glm::length(v) < 1e-6f) return 0.0f;
+    u = glm::normalize(u);
+    v = glm::normalize(v);
+    float cr = u.y * v.x - u.x * v.y;  // = cross((u.x,0,u.y), (v.x,0,v.y)).y
+    return std::atan2(cr, glm::dot(u, v)) / (b - a);
+}
+
 glm::vec3 Trail::tangentAt(float s) const {
     const float h = 0.5f;  // m
     float a = std::max(s - h, 0.0f), b = std::min(s + h, length());

@@ -97,6 +97,14 @@ public:
     // Ponto desviado 'lateral' metros para a direita do eixo (negativo =
     // esquerda), com a altura do terreno NESSE ponto (nao a do eixo).
     glm::vec3 pointAt(float s, float lateral) const;
+    // Como pointAt(s, lateral), mas prolongado em linha reta (tangente final)
+    // para s > length(): a frente da bicicleta e o alvo da camara nao "colam"
+    // ao ultimo ponto.
+    glm::vec3 pointAtExtended(float s, float lateral = 0.0f) const;
+    // Curvatura HORIZONTAL com sinal em s (1/m; + = curva para a esquerda):
+    // variacao do rumo entre s-h e s+h a dividir por 2h. Raio = 1/|k|.
+    float curvatureAt(float s, float h = 3.0f) const;
+    const Terrain* terrain() const { return terrain_; }
 
     const std::vector<TrailSample>& samples() const { return samples_; }
     const std::vector<glm::vec3>& controlPoints() const { return control_; }

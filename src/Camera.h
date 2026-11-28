@@ -12,8 +12,11 @@
  *
  * Modos:
  *   Free        - camara livre (Fase 1): WASD + rato.
- *   FollowTrail - 1a pessoa no trilho (enunciado 3.1).
- *   ThirdPerson, TopDown - previstos (extras); ainda nao implementados.
+ *   FollowTrail - 1a pessoa no trilho (enunciado 3.1). Com a bicicleta
+ *                 visivel (Fase 5), os olhos ficam por cima do guiador e a
+ *                 vista inclina com uma fracao da inclinacao da bicicleta.
+ *   ThirdPerson - 3a pessoa (Fase 5): atras e acima da bicicleta, suavizada.
+ *   TopDown     - previsto; ainda nao implementado.
  */
 #pragma once
 
@@ -21,6 +24,8 @@
 
 class Trail;
 class Ride;
+class Bike;
+class Terrain;
 
 enum class CameraMode { Free, FollowTrail, ThirdPerson, TopDown };
 
@@ -47,13 +52,24 @@ public:
     // mouseDelta: pixeis desde o ultimo frame; mouseIdle: segundos sem mexer o rato.
     // ride: s, velocidade (amplitude do bobbing; 0 em pausa/fim) e desvio
     // lateral d (a camara fica em P(s) + B*d, com a altura do terreno nesse ponto).
+    // bike (opcional, Fase 5): se nao for nulo, a posicao vem dos olhos do
+    // ciclista na bicicleta (Bike::eyeWorld) em vez de P(s) + up*eyeHeight.
     void followTrail(const Trail& trail, const Ride& ride, float dt, const glm::vec2& mouseDelta,
-                     double mouseIdle);
+                     double mouseIdle, const Bike* bike = nullptr);
+
+    // ---- Modo ThirdPerson (Fase 5) ----
+    // Camara atras e acima da bicicleta, a olhar para ela. A posicao segue a
+    // posicao desejada com um filtro exponencial (tau = chaseSmoothTime), por
+    // isso nao treme nem "salta" com a bicicleta. O rato orbita a camara (volta
+    // ao sitio sozinha, como a cabeca na 1a pessoa).
+    void followBike(const Bike& bike, const Terrain& terrain, float dt, const glm::vec2& mouseDelta,
+                    double mouseIdle);
     void resetHead() { headYaw_ = headPitch_ = 0.0f; }
 
     // Virar a camara para um ponto (calcula yaw/pitch a partir da direcao).
     void lookAt(const glm::vec3& target);
 
+    // view = lookAt(pos, pos + front, up'), com up' = up rodado de roll_ em torno de front.
     glm::mat4 view() const;
     glm::mat4 projection(float aspect) const;
 
@@ -81,15 +97,24 @@ public:
     // POSICAO (depois de calculada a direcao), nunca no olhar suavizado.
     //   y   += A * g * sin(phi)          (2 vezes por pedalada: cada perna)
     //   lado = A_l * g * sin(phi / 2)    (1 vez por pedalada: balanco do corpo)
-    // phi avanca com a DISTANCIA (2*pi a cada bobStride metros), por isso a
-    // frequencia acompanha a velocidade; g -> 0 suavemente quando para.
+    // phi = Ride::cadencePhase: avanca com a DISTANCIA (2*pi a cada
+    // Ride::strideLength metros), por isso a frequencia acompanha a velocidade
+    // (e o pedaleiro da bicicleta roda com a mesma fase); g -> 0 quando para.
     bool bobEnabled = true;
     float bobAmplitude = 0.025f;     // m (vertical)
     float bobSideAmplitude = 0.012f; // m (lateral)
-    float bobStride = 2.1f;          // m por oscilacao vertical (meia pedalada; 4.2 m por pedalada)
     float bobFullSpeed = 3.0f;       // m/s a partir dos quais a amplitude e total
     float bobFadeTime = 0.3f;        // s, constante de tempo de g (exponencial)
     float bobGain() const { return bobGain_; }
+
+    // Bicicleta (Fase 5)
+    float leanFollow = 0.5f;       // fracao da inclinacao da bicicleta aplicada a vista (1a pessoa)
+    float bikeFov = 70.0f;         // graus, 1a pessoa com bicicleta: ve-se o guiador e a roda
+    float bikeLookDown = 5.0f;     // graus extra a olhar para baixo (ve-se o pneu da frente)
+    float chaseDistance = 4.0f;    // m, 3a pessoa: distancia ao centro da bicicleta
+    float chaseElevation = 18.0f;  // graus acima da horizontal
+    float chaseSmoothTime = 0.3f;  // s
+    float rollDeg() const { return glm::degrees(roll_); }
 
     // near/far: dependem do modo (ver setMode e NOTAS.md, "near/far").
     float nearPlane = 1.0f;
@@ -106,6 +131,9 @@ private:
     glm::vec3 smoothDir_{0, 0, -1};            // direcao do olhar suavizada
     bool followInit_ = false;
     float lastS_ = 0.0f;
-    float bobPhase_ = 0.0f;  // rad, em [0, 4*pi) (o lateral usa phi/2)
     float bobGain_ = 0.0f;   // 0..1
+    float roll_ = 0.0f;      // rad, inclinacao da vista (+ = cabeca para a esquerda)
+    float currentFov_ = 60.0f;
+    glm::vec3 chasePos_{0.0f};
+    bool chaseInit_ = false;
 };

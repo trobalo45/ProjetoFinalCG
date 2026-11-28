@@ -1,0 +1,13 @@
+# BikeTrail - rig da bicicleta (gerado por tools/prepare_bike.py)
+# Espaco da bicicleta: +X frente, +Y cima, +Z direita, metros; origem = chao por baixo do eixo de tras.
+# Cada .obj tem a origem no seu eixo de rotacao; aqui esta onde fica esse eixo.
+# Escala aplicada ao modelo original: 0.8491 (distancia entre eixos 1.2 m)
+wheelbase 1.2000
+wheel_radius 0.3784
+roda_tras 0.0000 0.3784 0.0000
+roda_frente 1.2000 0.3784 0.0000
+pedaleiro 0.4687 0.3337 0.0000
+pedal_esq 0.6482 0.3338 -0.1248
+pedal_dir 0.2899 0.3338 0.1704
+direcao 1.1899 0.3745 0.0000
+direcao_eixo -0.3604 0.9328 0.0000

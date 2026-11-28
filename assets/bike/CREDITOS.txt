@@ -1,0 +1,15 @@
+Modelo da bicicleta
+===================
+"MTB Mongoose Tyax" de Saushkin
+  https://sketchfab.com/3d-models/mtb-mongoose-tyax-d5c7ab157aa84eb08e2deaee6165e764
+  https://sketchfab.com/Saushkin
+Licenca: Creative Commons Attribution 4.0 (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+
+Alteracoes (tools/prepare_bike.py): o objeto unico foi separado em 7 pecas
+(quadro, direcao, roda da frente, roda de tras, pedaleiro, pedal esquerdo,
+pedal direito; os pedais foram cortados dos bracos do pedaleiro), os eixos
+mudaram para +X frente / +Y cima / +Z direita, o modelo foi reescalado de
+1.41 m para 1.20 m entre eixos e cada peca tem a origem no seu eixo de
+rotacao (bike_rig.txt). As texturas foram convertidas de PNG para JPG
+(exceto o normal map) e renomeadas.
