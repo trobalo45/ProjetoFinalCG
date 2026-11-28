@@ -11,6 +11,13 @@ void Ride::update(float dt, bool throttle, bool brake, float steer, float L, flo
         // Simulacao: velocidade constante. Como s e comprimento de arco, ds = v*dt
         // da mesmo velocidade uniforme no ecra (ver Spline::tFromDistance).
         speed = finished ? 0.0f : autoSpeedKmh / 3.6f;
+        // Arranque: fator smoothstep(0..1) -> aceleracao nula no inicio e no fim
+        // (sem "esticao"); depois da rampa a velocidade e a normal.
+        if (rampTime < rampDuration) {
+            rampTime += dt;
+            float x = std::min(rampTime / rampDuration, 1.0f);
+            speed *= x * x * (3.0f - 2.0f * x);
+        }
     } else {
         if (throttle) speed += accel * dt;
         // Travar reduz a velocidade; a partir de parado, S faz marcha-atras.
@@ -86,6 +93,11 @@ void Ride::restart() {
 void Ride::toggleDrive() {
     // Passar para manual mantem a velocidade atual (sem travagem brusca).
     drive = drive == Drive::Auto ? Drive::Manual : Drive::Auto;
+}
+
+void Ride::startRamp(float seconds) {
+    rampTime = 0.0f;
+    rampDuration = std::max(seconds, 0.0f);
 }
 
 void Ride::changeAutoSpeed(float dKmh) { autoSpeedKmh = std::clamp(autoSpeedKmh + dKmh, 0.0f, 60.0f); }

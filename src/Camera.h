@@ -23,6 +23,8 @@
  */
 #pragma once
 
+#include "CameraTransition.h"  // CameraPose
+
 #include <glm/glm.hpp>
 
 class Trail;
@@ -86,6 +88,13 @@ public:
     float showcaseSwing = 14.0f;     // graus de balanco
     float showcasePeriod = 40.0f;    // s por balanco completo
     float showcaseSide = 1.0f;       // +1 = lado direito (transmissao), -1 = esquerdo
+
+    // ---- Pose (transicao, Fase 6) ----
+    // pose(): posicao + orientacao (quaterniao camara -> mundo) + fov + lens shift.
+    // setPose(): impoe uma pose (a view passa a usar o "cima" do quaterniao,
+    // incluindo roll); fica ate ao proximo setMode.
+    CameraPose pose(float aspectUnused = 0.0f) const;
+    void setPose(const CameraPose& p);
 
     // view = lookAt(pos, pos + front, up'), com up' = up rodado de roll_ em torno de front.
     glm::mat4 view() const;
@@ -154,4 +163,6 @@ private:
     float currentFov_ = 60.0f;
     glm::vec3 chasePos_{0.0f};
     bool chaseInit_ = false;
+    bool poseOverride_ = false;      // setPose: usar overrideUp_ na view
+    glm::vec3 overrideUp_{0, 1, 0};
 };

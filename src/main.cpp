@@ -14,6 +14,8 @@
  *   --follow m                 camara do trilho a m metros do inicio (parada)
  *   --screenshot f.png         grava a imagem e sai (vista inicial, ou a do --follow)
  *   --screenshot-menu f.jpg    menu inicial
+ *   --screenshot-transition f.jpg  meio da transicao menu -> jogo
+ *   --transition-at x          fracao da transicao no screenshot (por omissao 0.5)
  *   --size LxA                 tamanho da janela em pontos (por omissao 1280x800)
  *   --screenshot-top f.png     vista aerea com o trilho todo
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
@@ -34,6 +36,7 @@
 
 #include "Bike.h"
 #include "Camera.h"
+#include "CameraTransition.h"
 #include "GameState.h"
 #include "Menus.h"
 #include "Ride.h"
@@ -85,7 +88,7 @@ const char* modeName(TrailMode m) {
     return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
-enum class Shot { None, Default, Top, Ground, Menu };
+enum class Shot { None, Default, Top, Ground, Menu, Transition };
 
 // Compila um programa novo. Em caso de erro devolve nullptr e mostra o log,
 // para que o R (recarregar) nao rebente a aplicacao por causa de um erro de sintaxe.
@@ -178,6 +181,7 @@ int main(int argc, char** argv) {
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
     bool showBike = true, thirdPerson = false, noLivery = false;
     int winW = 1280, winH = 800;
+    float transitionAt = 0.5f;  // --transition-at
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -185,6 +189,7 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-top" && hasNext) { shot = Shot::Top; shotPath = argv[++i]; }
         else if (a == "--screenshot-ground" && hasNext) { shot = Shot::Ground; shotPath = argv[++i]; }
         else if (a == "--screenshot-menu" && hasNext) { shot = Shot::Menu; shotPath = argv[++i]; }
+        else if (a == "--screenshot-transition" && hasNext) { shot = Shot::Transition; shotPath = argv[++i]; }
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
@@ -192,6 +197,7 @@ int main(int argc, char** argv) {
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
         else if (a == "--no-livery") noLivery = true;
+        else if (a == "--transition-at" && hasNext) transitionAt = std::stof(argv[++i]);
         else if (a == "--size" && hasNext) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
@@ -306,7 +312,8 @@ int main(int argc, char** argv) {
 
         // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
         // --follow vao direto para o jogo, como ate a Fase 5.
-        const bool startInMenu = (shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu;
+        const bool startInMenu =
+            (shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu || shot == Shot::Transition;
         GameState gs(startInMenu ? AppState::Menu : AppState::Playing);
         if (startInMenu) camera.setMode(CameraMode::Showcase);
         if (followAt >= 0.0f) {
@@ -363,6 +370,27 @@ int main(int argc, char** argv) {
             ride.paused = false;
         };
         if (startInMenu) resetRide();
+
+        // Transicao para o jogo (do menu, ou "Recomecar" na pausa): o ciclista
+        // volta ao inicio, parado; a pose FINAL e a da camara de jogo nesse
+        // ponto, calculada com uma COPIA da camara (assim, no fim, a camara de
+        // jogo comeca exatamente onde a transicao acabou: sem salto).
+        CameraTransition transition;
+        const float kTransitionTime = 2.5f, kMenuFadeTime = 0.4f, kLaunchTime = 3.0f;
+        bool transitionFromMenu = true;
+        auto beginTransition = [&](bool fromMenu) {
+            transitionFromMenu = fromMenu;
+            resetRide();
+            if (bike.loaded()) bike.update(trail, ride, 0.0f);  // bicicleta no inicio
+            CameraPose from = camera.pose();
+            Camera target = camera;
+            target.setMode(trailView);
+            if (trailView == CameraMode::ThirdPerson)
+                target.followBike(bike, terrain, 1.0f / 60.0f, glm::vec2(0.0f), 1e9);
+            else
+                target.followTrail(trail, ride, 1.0f / 60.0f, glm::vec2(0.0f), 1e9, showBike ? &bike : nullptr);
+            transition.begin(from, target.pose(), terrain, kTransitionTime);
+        };
 
         // ---------------- Ciclo principal ----------------
         while (!glfwWindowShouldClose(window)) {
@@ -473,13 +501,21 @@ int main(int argc, char** argv) {
                 float freeCenter = 0.5f * (panel.x + panel.z + float(fbW0));  // px
                 camera.lensShift = 2.0f * freeCenter / float(std::max(fbW0, 1)) - 1.0f;
                 camera.showcase(bike, terrain, gs.timeInState());
-                if (startPressed) gs.go(AppState::Transition);
+                if (shot == Shot::Transition) startPressed = true;  // screenshot do meio da transicao
+                if (startPressed && gs.go(AppState::Transition)) beginTransition(true);
             }
-            // TRANSICAO: por agora instantanea (a animacao vem no proximo passo).
+            // TRANSICAO: a camara segue a curva (Bezier + slerp); no fim passa
+            // para a camara de jogo e o ciclista arranca suavemente.
             if (gs.is(AppState::Transition)) {
-                camera.setMode(trailView);
-                resetRide();
-                gs.go(AppState::Playing);
+                if (shot == Shot::Transition) gs.setTimeInState(std::min(transitionAt, 0.999f) * kTransitionTime);
+                float t = gs.timeInState();
+                if (!transition.done(t)) {
+                    camera.setPose(transition.at(t));
+                } else {
+                    camera.setMode(trailView);
+                    ride.startRamp(kLaunchTime);
+                    gs.go(AppState::Playing);
+                }
             }
 
             if (camera.mode() == CameraMode::Showcase) {
@@ -626,7 +662,12 @@ int main(int argc, char** argv) {
             bool clicked = Input::mouseClicked();
             if (gs.is(AppState::Menu)) {
                 ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
-                if (Menus::drawStart(ui, 1.0f)) gs.go(AppState::Transition);
+                if (Menus::drawStart(ui, 1.0f) && gs.go(AppState::Transition)) beginTransition(true);
+                ui.end();
+            } else if (gs.is(AppState::Transition) && transitionFromMenu && gs.timeInState() < kMenuFadeTime) {
+                // O menu desvanece nos primeiros 0.4 s (sem rato: ja nao e clicavel).
+                ui.begin(fbW, fbH, glm::vec2(-1), false, false);
+                Menus::drawStart(ui, 1.0f - gs.timeInState() / kMenuFadeTime);
                 ui.end();
             }
 

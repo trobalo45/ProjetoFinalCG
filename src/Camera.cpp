@@ -37,6 +37,7 @@ void Camera::setMode(CameraMode m) {
     roll_ = 0.0f;
     currentFov_ = fovDeg;
     lensShift = 0.0f;
+    poseOverride_ = false;
 }
 
 // ------------------------------------------------------------------ Free
@@ -222,6 +223,40 @@ void Camera::showcase(const Bike& bike, const Terrain& terrain, float time) {
     lookAt(center);
 }
 
+// ------------------------------------------------------------------ pose
+// Base da camara no mundo, igual a que o glm::lookAt constroi:
+//   f = front, s = normalize(f x up'), u = s x f
+// A camara olha para -Z e tem +Y para cima, por isso a rotacao camara -> mundo
+// tem as colunas (s, u, -f); quat_cast converte essa matriz num quaterniao.
+CameraPose Camera::pose(float) const {
+    glm::vec3 upParam = poseOverride_ ? overrideUp_ : glm::vec3(0, 1, 0);
+    if (!poseOverride_ && roll_ != 0.0f) upParam = upParam * std::cos(roll_) - right_ * std::sin(roll_);
+    glm::vec3 f = glm::normalize(front_);
+    glm::vec3 s = glm::normalize(glm::cross(f, upParam));
+    glm::vec3 u = glm::cross(s, f);
+    CameraPose p;
+    p.pos = pos_;
+    p.rot = glm::normalize(glm::quat_cast(glm::mat3(s, u, -f)));
+    p.fov = mode_ == CameraMode::Free ? fovDeg : currentFov_;
+    p.lensShift = lensShift;
+    return p;
+}
+
+void Camera::setPose(const CameraPose& p) {
+    pos_ = p.pos;
+    front_ = glm::normalize(p.rot * glm::vec3(0, 0, -1));
+    overrideUp_ = glm::normalize(p.rot * glm::vec3(0, 1, 0));
+    // yaw/pitch coerentes com a direcao (para quem continuar a partir daqui).
+    pitch_ = glm::degrees(std::asin(std::clamp(front_.y, -1.0f, 1.0f)));
+    yaw_ = glm::degrees(std::atan2(front_.z, front_.x));
+    glm::vec3 r = glm::cross(front_, glm::vec3(0, 1, 0));
+    right_ = glm::length(r) > 1e-6f ? glm::normalize(r) : glm::vec3(1, 0, 0);
+    roll_ = 0.0f;
+    currentFov_ = p.fov;
+    lensShift = p.lensShift;
+    poseOverride_ = true;
+}
+
 // ------------------------------------------------------------------ comum
 // Inverso de updateVectors(): direcao -> angulos. pitch = asin(d.y), yaw = atan2(d.z, d.x).
 void Camera::lookAt(const glm::vec3& target) {
@@ -247,7 +282,8 @@ void Camera::updateVectors() {
 // up . front ignorado, porque o lookAt so usa a parte perpendicular).
 glm::mat4 Camera::view() const {
     glm::vec3 up(0, 1, 0);
-    if (roll_ != 0.0f) up = up * std::cos(roll_) - right_ * std::sin(roll_);
+    if (poseOverride_) up = overrideUp_;
+    else if (roll_ != 0.0f) up = up * std::cos(roll_) - right_ * std::sin(roll_);
     return glm::lookAt(pos_, pos_ + front_, up);
 }
 

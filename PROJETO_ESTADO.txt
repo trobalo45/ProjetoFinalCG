@@ -71,6 +71,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --debug, --carve, --no-sky, --lateral <m>,
                        --speed <km/h>, --view first|third, --no-bike,
                        --no-livery, --size LxA, --screenshot-menu f.jpg,
+                       --screenshot-transition f.jpg [--transition-at x],
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -105,6 +106,7 @@ BikeTrail/
   src/ObjMesh.{h,cpp}     leitor de .obj (adaptado do Cookbook, Fase 5)
   src/GameState.{h,cpp}   máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA
   src/Menus.{h,cpp}       ecrãs 2D (menu inicial; pausa)
+  src/CameraTransition.{h,cpp}  transição menu → jogo (Bézier + slerp)
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -216,6 +218,9 @@ BikeTrail/
   tabela de transições). Menu: painel à esquerda (título, controlos lidos
   do Input, "Iniciar trilho"), bicicleta parada no início à direita com
   uma câmara de apresentação (lado direito, iluminado) e lens shift.
+  Transição: o menu desvanece (0,4 s) e a câmara desliza 2,5 s (Bézier
+  cúbica com ease-in-out, slerp de quaterniões, terreno verificado com
+  heightAt) até à câmara de jogo; depois o ciclista arranca em 3 s.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -389,3 +394,5 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 28 nov 2026  Fase 6: máquina de estados e menu inicial (make run abre o
              menu). Teclas de jogo só no estado JOGO; textos das teclas
              em UTF-8; screenshots ignoram o teclado; opção --size.
+28 nov 2026  Fase 6: transição menu → jogo (CameraTransition: Bézier +
+             slerp, ease-in-out, verificação do terreno; arranque suave).

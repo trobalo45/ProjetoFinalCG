@@ -30,6 +30,9 @@ public:
     void restart();
     void toggleDrive();
     void changeAutoSpeed(float deltaKmh);
+    // Arranque suave (Fase 6, fim da transicao): no modo automatico a
+    // velocidade sobe de 0 ate autoSpeedKmh em 'seconds' (smoothstep).
+    void startRamp(float seconds);
 
     float s = 0.0f;        // distancia ao longo do trilho (m de arco da spline)
     float speed = 0.0f;    // m/s (negativa = marcha-atras); em Auto e a velocidade efetiva
@@ -52,6 +55,7 @@ public:
     float recover = 0.0f;    // s que faltam ate A/D voltarem a contar
 
     float autoSpeedKmh = 20.0f;
+    float rampTime = 0.0f, rampDuration = 0.0f;  // arranque suave (0 = sem rampa)
 
     // Parametros do modo manual (ordens de grandeza de uma BTT, sem declive ainda)
     float accel = 1.5f;          // m/s^2 a pedalar

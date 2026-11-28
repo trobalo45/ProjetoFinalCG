@@ -766,6 +766,44 @@ Testado num programa à parte (FBO 1600×900): acentos, travessão, setas, canto
   Ao contrário de rodar a câmara, isto não muda a perspetiva: a bicicleta é vista de frente, só aparece deslocada na imagem. É o mesmo que o "shift" das objetivas de arquitetura. Como Δ vem do retângulo do painel, acompanha o redimensionamento da janela (testado com janelas de 900×600 e 1600×700, opção `--size`).
 - `docs/fase6_menu.jpg`.
 
+### Transição menu → jogo (`src/CameraTransition.{h,cpp}`)
+Ao carregar em "Iniciar trilho", o menu desvanece em 0,4 s (alpha de 1 → 0, sem rato) e a câmara desliza em **2,5 s** da vista de apresentação para a câmara de jogo (a vista escolhida com V; por omissão, 1.ª pessoa). Só no fim é que o ciclista arranca.
+
+**Pose** = posição + orientação (quaternião câmara → mundo) + FOV + lens shift (`CameraPose`). `Camera::pose()` lê-a, a partir da mesma base que o `glm::lookAt` constrói (`f`, `s = f × up`, `u = s × f`; a rotação tem as colunas `(s, u, −f)` e `glm::quat_cast` converte-a). `Camera::setPose()` impõe-a: a view passa a usar o "cima" do próprio quaternião, por isso um eventual roll a meio do slerp é desenhado tal como é.
+
+**Pose final sem salto**: é calculada correndo a **própria câmara de jogo** numa cópia (`Camera target = camera; target.followTrail(…)` ou `followBike`), com o ciclista já no início e parado. No fim, `B(1) = P3` e `slerp(q0, q3, 1) = q3`, e a câmara de jogo, que faz *snap* ao entrar no modo, começa exatamente nessa pose.
+
+**Tempo com ease-in-out**:
+```
+u(t) = smoothstep(0, 1, t/T) = 3x² − 2x³,   x = t/T,  T = 2,5 s
+```
+A derivada é nula em `x = 0` e `x = 1`: a câmara arranca e pára devagar, sem esticões.
+
+**Posição — Bézier cúbica**:
+```
+B(u) = (1−u)³ P0 + 3(1−u)² u P1 + 3(1−u) u² P2 + u³ P3
+P0 = pose do menu,   P3 = pose de jogo
+P1 = P0 − f·0,6·b + up·h,   P2 = P3 − f·b + up·h        (f = direção horizontal do olhar no fim)
+h = max(0,25·L, 1,5 m),   b = max(L/3, 3 m),   L = |P3 − P0|
+```
+`B(0) = P0` e `B(1) = P3`, e a tangente no fim vem de P2, ou seja, de trás e de cima. A câmara "encaixa" atrás do ciclista a andar para a frente. Os mínimos absolutos existem porque do menu para a 1.ª pessoa a distância é curta (4,4 m): com P1 e P2 a 1/3 do caminho, a câmara passava rente ao guiador a olhar para a relva (foi a primeira versão).
+
+**Sem atravessar o terreno**: no início, a curva é amostrada em 64 pontos com `Terrain::heightAt`. Se algum ficar a menos de 1 m do chão, P1 e P2 sobem `2 × (1 m − folga)` (a meio, a curva só sobe 3/4 do que sobem os pontos de controlo) e repete-se, até 8 vezes. Na transição do início do trilho: **folga mínima de 1,55 m, 0 ajustes** (é impressa na consola). Em cada frame há ainda um *clamp* de segurança a 0,3 m do chão, para o que fica entre amostras.
+
+**Orientação — quaterniões com `glm::slerp`**:
+```
+q(u) = slerp(q0, q3, u) = q0 (q0⁻¹ q3)^u = [sin((1−u)θ) q0 + sin(uθ) q3] / sin θ,    cos θ = q0·q3
+```
+**Porque slerp e não interpolar ângulos de Euler** (yaw, pitch, roll):
+- **Caminho mais curto**: interpolar cada ângulo à parte não segue o arco mais curto entre as duas orientações. Por exemplo, de yaw 170° para −170° a interpolação passa por 0° e roda **340°** em vez de 20°. O slerp roda sempre pelo arco mais curto à volta de **um eixo fixo**; o glm troca o sinal de um dos quaterniões se `q0·q3 < 0`, porque q e −q são a mesma rotação.
+- **Velocidade angular constante**: o slerp percorre o arco do grande círculo na esfera dos quaterniões unitários a velocidade constante. Interpolar os três ângulos dá uma rotação composta cuja velocidade e eixo mudam ao longo do caminho.
+- **Gimbal lock**: perto de pitch ±90°, yaw e roll passam a rodar em torno do mesmo eixo. A interpolação de Euler dá então rotações bruscas e a direção da câmara fica mal definida. Os quaterniões não têm esta singularidade.
+- O FOV (32° → 70°) e o lens shift (Δ → 0) interpolam-se linearmente com o mesmo `u`. A bicicleta desliza da metade direita para o centro ao mesmo tempo que a câmara se aproxima.
+
+**Arranque**: no fim da transição, `Ride::startRamp(3 s)`. No modo automático, a velocidade é `v_auto · smoothstep(t/3 s)`, ou seja, sobe de 0 até 20 km/h em 3 s com aceleração nula no início e no fim. O bobbing acompanha, porque a amplitude depende da velocidade.
+
+Sequência (0 %, 25 %, 50 %, 75 %, 100 %): `docs/fase6_transicao_sequencia.jpg`; meio: `docs/fase6_transicao.jpg` (`--screenshot-transition f.jpg [--transition-at x]`).
+
 ---
 
 ## Checklist do enunciado
@@ -848,6 +886,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
 | Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
