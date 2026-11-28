@@ -24,6 +24,16 @@ void Camera::rotate(float dx, float dy) {
     updateVectors();
 }
 
+// Inverso de updateVectors(): direcao -> angulos. pitch = asin(d.y), yaw = atan2(d.z, d.x).
+void Camera::lookAt(const glm::vec3& target) {
+    glm::vec3 d = target - pos_;
+    if (glm::length(d) < 1e-6f) return;
+    d = glm::normalize(d);
+    pitch_ = std::clamp(glm::degrees(std::asin(d.y)), -89.0f, 89.0f);
+    yaw_ = glm::degrees(std::atan2(d.z, d.x));
+    updateVectors();
+}
+
 // Coordenadas esfericas -> vetor direcao. yaw = -90 olha para -Z (convencao OpenGL).
 void Camera::updateVectors() {
     float y = glm::radians(yaw_), p = glm::radians(pitch_);

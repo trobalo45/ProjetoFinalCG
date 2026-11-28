@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap
+.PHONY: all run clean heightmap trail screenshots
 
 all: $(TARGET)
 
@@ -37,6 +37,18 @@ run: $(TARGET)
 # Regenera o heightmap provisorio (precisa do venv: ver NOTAS.md)
 heightmap:
 	tools/.venv/bin/python tools/gen_heightmap.py assets/heightmaps/provisorio_1025.png
+
+# Escolhe os pontos de controlo do trilho a partir do heightmap (ver tools/gen_trail.py)
+trail:
+	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png -o assets/trails/default.txt
+
+# Screenshots para o relatorio (docs/)
+screenshots: $(TARGET)
+	./$(TARGET) --screenshot docs/fase1_terreno.png
+	./$(TARGET) --screenshot-top docs/fase2_aereo.png --debug
+	./$(TARGET) --screenshot-ground docs/fase2_chao.png
+	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.png --mode ribbon
+	./$(TARGET) --screenshot-ground docs/fase2_chao_mascara.png --mode mask
 
 clean:
 	rm -rf build $(TARGET)

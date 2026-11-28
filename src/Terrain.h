@@ -38,7 +38,21 @@ public:
     // das normais dos vertices (as mesmas que se usam na iluminacao).
     glm::vec3 normalAt(float x, float z) const;
 
+    // Altura EXATA da superficie desenhada: interpola no mesmo triangulo que a
+    // GPU (cada celula = 2 triangulos, diagonal de (c+1,r) a (c,r+1)). Difere da
+    // bilinear em ate ~1 m em celulas de 10 m com relevo torcido; usa-se para
+    // pousar a fita do trilho a 5 cm da superficie sem ela ficar enterrada.
+    float surfaceHeightAt(float x, float z) const;
+
     bool contains(float x, float z) const;
+
+    // Alterar o relevo (ex. escavar o trilho): substitui as alturas, recalcula
+    // as normais e reenvia posicoes+normais para a GPU (glBufferSubData; o
+    // index buffer nao muda porque a topologia e a mesma).
+    const std::vector<float>& heights() const { return heights_; }
+    void setHeights(const std::vector<float>& h);
+    void restoreOriginalHeights();  // volta ao heightmap carregado
+    bool isModified() const { return modified_; }
 
     int gridWidth() const { return w_; }   // numero de vertices em X
     int gridHeight() const { return h_; }  // numero de vertices em Z
@@ -55,6 +69,11 @@ private:
     // funcao para, numa maquina com GL >= 4.3, poder passar para um compute shader.
     void computeNormals();
 
+    void buildVertexData(std::vector<GLfloat>& pos, std::vector<GLfloat>& nor) const;
+    void uploadVertexData();
+    // Converte (x,z) do mundo para celula (c,r) e fracoes (fx,fz) dentro dela.
+    void toCell(float x, float z, int& c, int& r, float& fx, float& fz) const;
+
     float heightAtGrid(int col, int row) const;      // com clamp aos bordos
     glm::vec3 normalAtGrid(int col, int row) const;  // com clamp aos bordos
 
@@ -62,5 +81,7 @@ private:
     int w_ = 0, h_ = 0;
     float minH_ = 0.0f, maxH_ = 0.0f;
     std::vector<float> heights_;       // w_*h_ alturas em metros (linha a linha)
+    std::vector<float> original_;      // copia do heightmap carregado (para desfazer)
+    bool modified_ = false;
     std::vector<glm::vec3> normals_;   // w_*h_ normais unitarias
 };

@@ -24,6 +24,9 @@ public:
     // Rodar com o delta do rato (em pixeis).
     void rotate(float dxPixels, float dyPixels);
 
+    // Virar a camara para um ponto (calcula yaw/pitch a partir da direcao).
+    void lookAt(const glm::vec3& target);
+
     glm::mat4 view() const;
     glm::mat4 projection(float aspect) const;
 

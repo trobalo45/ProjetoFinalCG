@@ -1,0 +1,6 @@
+-std=c++17
+-I/opt/homebrew/include
+-isystem
+src/stb
+-DGL_SILENCE_DEPRECATION
+-Wall

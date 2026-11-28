@@ -28,24 +28,18 @@ bool Terrain::load(const std::string& path, const TerrainConfig& cfg) {
     // 3) Normais no CPU (precisamos delas tambem para normalAt()).
     computeNormals();
 
-    // 4) Construir os arrays de vertices: um vertice por pixel.
-    const size_t n = (size_t)w_ * h_;
+    original_ = heights_;
+    modified_ = false;
+
+    // 4) Arrays de vertices: um vertice por pixel.
     std::vector<GLfloat> pos, nor, uv;
-    pos.reserve(n * 3);
-    nor.reserve(n * 3);
-    uv.reserve(n * 2);
+    buildVertexData(pos, nor);
+    uv.reserve((size_t)w_ * h_ * 2);
     for (int r = 0; r < h_; ++r) {
         for (int c = 0; c < w_; ++c) {
-            pos.push_back(minX() + c * cfg_.metersPerPixel);
-            pos.push_back(heightAtGrid(c, r));
-            pos.push_back(minZ() + r * cfg_.metersPerPixel);
-
-            const glm::vec3& nn = normals_[(size_t)r * w_ + c];
-            nor.insert(nor.end(), {nn.x, nn.y, nn.z});
-
             // UV em [0,1] sobre o terreno inteiro: assim servem tambem para
-            // mapas "globais" (ex. ortofoto). A repeticao (tiling) da relva
-            // faz-se no fragment shader multiplicando por uTiling.
+            // mapas "globais" (mascara do trilho, ortofoto). A repeticao
+            // (tiling) da relva faz-se no fragment shader com uTiling.
             uv.push_back(c / float(w_ - 1));
             uv.push_back(r / float(h_ - 1));
         }
@@ -75,6 +69,45 @@ bool Terrain::load(const std::string& path, const TerrainConfig& cfg) {
                 idx.size() / 3);
     return true;
 }
+
+void Terrain::buildVertexData(std::vector<GLfloat>& pos, std::vector<GLfloat>& nor) const {
+    const size_t n = (size_t)w_ * h_;
+    pos.clear();
+    nor.clear();
+    pos.reserve(n * 3);
+    nor.reserve(n * 3);
+    for (int r = 0; r < h_; ++r) {
+        for (int c = 0; c < w_; ++c) {
+            pos.push_back(minX() + c * cfg_.metersPerPixel);
+            pos.push_back(heightAtGrid(c, r));
+            pos.push_back(minZ() + r * cfg_.metersPerPixel);
+            const glm::vec3& nn = normals_[(size_t)r * w_ + c];
+            nor.insert(nor.end(), {nn.x, nn.y, nn.z});
+        }
+    }
+}
+
+// Reenvia so posicoes e normais (buffers[1] e [2], ver TriangleMesh) para a GPU.
+// glBufferSubData reescreve o conteudo sem realocar o buffer.
+void Terrain::uploadVertexData() {
+    std::vector<GLfloat> pos, nor;
+    buildVertexData(pos, nor);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers[1]);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(pos.size() * sizeof(GLfloat)), pos.data());
+    glBindBuffer(GL_ARRAY_BUFFER, buffers[2]);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(nor.size() * sizeof(GLfloat)), nor.data());
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void Terrain::setHeights(const std::vector<float>& h) {
+    if (h.size() != heights_.size()) return;
+    heights_ = h;
+    modified_ = (heights_ != original_);
+    computeNormals();
+    uploadVertexData();
+}
+
+void Terrain::restoreOriginalHeights() { setHeights(original_); }
 
 // Normal de uma superficie y = h(x,z): n = normalize(-dh/dx, 1, -dh/dz).
 // As derivadas aproximam-se por diferencas centrais:
@@ -111,19 +144,25 @@ bool Terrain::contains(float x, float z) const {
     return x >= minX() && x <= minX() + width() && z >= minZ() && z <= minZ() + depth();
 }
 
-// Interpolacao bilinear: converte (x,z) para coordenadas de grelha fracionarias
-// (gx, gz), encontra a celula (c, r) e mistura os 4 cantos com pesos (fx, fz).
-// Nota: a GPU desenha cada celula como 2 triangulos (interpolacao linear por
-// triangulo), por isso pode haver diferencas de centimetros face a malha;
-// a bilinear e mais suave e chega para pousar o trilho/camara.
-float Terrain::heightAt(float x, float z) const {
-    if (heights_.empty()) return 0.0f;
+void Terrain::toCell(float x, float z, int& c, int& r, float& fx, float& fz) const {
     float gx = std::clamp((x - minX()) / cfg_.metersPerPixel, 0.0f, float(w_ - 1));
     float gz = std::clamp((z - minZ()) / cfg_.metersPerPixel, 0.0f, float(h_ - 1));
-    int c = std::min((int)gx, w_ - 2);
-    int r = std::min((int)gz, h_ - 2);
-    float fx = gx - c, fz = gz - r;
+    c = std::min((int)gx, w_ - 2);
+    r = std::min((int)gz, h_ - 2);
+    fx = gx - c;
+    fz = gz - r;
+}
 
+// Interpolacao bilinear: converte (x,z) para coordenadas de grelha fracionarias,
+// encontra a celula (c, r) e mistura os 4 cantos com pesos (fx, fz).
+// Nota: a GPU desenha cada celula como 2 triangulos (interpolacao linear por
+// triangulo), por isso pode haver diferencas face a malha (ver surfaceHeightAt);
+// a bilinear e mais suave e e a que se usa para o trilho e a camara.
+float Terrain::heightAt(float x, float z) const {
+    if (heights_.empty()) return 0.0f;
+    int c, r;
+    float fx, fz;
+    toCell(x, z, c, r, fx, fz);
     float h00 = heightAtGrid(c, r), h10 = heightAtGrid(c + 1, r);
     float h01 = heightAtGrid(c, r + 1), h11 = heightAtGrid(c + 1, r + 1);
     float top = h00 + (h10 - h00) * fx;
@@ -131,14 +170,24 @@ float Terrain::heightAt(float x, float z) const {
     return top + (bottom - top) * fz;
 }
 
+// Os triangulos do index buffer sao (c,r)-(c,r+1)-(c+1,r) [fx+fz <= 1] e
+// (c+1,r)-(c,r+1)-(c+1,r+1) [fx+fz > 1]. Dentro de cada um a altura e um plano.
+float Terrain::surfaceHeightAt(float x, float z) const {
+    if (heights_.empty()) return 0.0f;
+    int c, r;
+    float fx, fz;
+    toCell(x, z, c, r, fx, fz);
+    float h00 = heightAtGrid(c, r), h10 = heightAtGrid(c + 1, r);
+    float h01 = heightAtGrid(c, r + 1), h11 = heightAtGrid(c + 1, r + 1);
+    if (fx + fz <= 1.0f) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    return h11 + (h01 - h11) * (1.0f - fx) + (h10 - h11) * (1.0f - fz);
+}
+
 glm::vec3 Terrain::normalAt(float x, float z) const {
     if (normals_.empty()) return glm::vec3(0, 1, 0);
-    float gx = std::clamp((x - minX()) / cfg_.metersPerPixel, 0.0f, float(w_ - 1));
-    float gz = std::clamp((z - minZ()) / cfg_.metersPerPixel, 0.0f, float(h_ - 1));
-    int c = std::min((int)gx, w_ - 2);
-    int r = std::min((int)gz, h_ - 2);
-    float fx = gx - c, fz = gz - r;
-
+    int c, r;
+    float fx, fz;
+    toCell(x, z, c, r, fx, fz);
     glm::vec3 top = glm::mix(normalAtGrid(c, r), normalAtGrid(c + 1, r), fx);
     glm::vec3 bottom = glm::mix(normalAtGrid(c, r + 1), normalAtGrid(c + 1, r + 1), fx);
     // A media de vetores unitarios nao e unitaria -> renormalizar.

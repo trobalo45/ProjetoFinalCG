@@ -1,29 +1,107 @@
 /*
- * Trail - trilho de BTT sobre o terreno. FASE 1: so a interface.
+ * Trail - trilho de BTT sobre o terreno.
  *
- * Ideia para a fase 2: ler uma lista de pontos (ex. GPX convertido em
- * tools/), pousa-los no terreno com Terrain::heightAt(), suavizar com uma
- * spline e desenhar como uma fita com a orientacao de Terrain::normalAt().
- * A camara "segue o trilho" vai usar pointAt()/tangentAt() parametrizados
- * pela distancia percorrida.
+ * Pipeline:
+ *   ficheiro (x z por linha) -> pontos de controlo com y = heightAt(x,z)
+ *   -> Spline P(t) (interface; por omissao Catmull-Rom centripeta)
+ *   -> reamostragem a cada ~1 m de comprimento de arco (tFromDistance)
+ *   -> cada amostra "assente" no terreno: y = heightAt(x,z)
+ *   -> fita (ribbon), mascara (TrailMask), estatisticas, debug.
+ *
+ * Porque reassentar as amostras: a spline so conhece a altura nos pontos de
+ * controlo (afastados ate ~900 m); entre eles interpola a direito no ar,
+ * atravessando morros e passando por cima de vales. O trilho real segue o
+ * chao, por isso a altura de cada amostra vem do terreno, nao da spline.
  */
 #pragma once
 
 #include "Drawable.h"
+#include "Spline.h"
+#include "TriangleMesh.h"
 
 #include <glm/glm.hpp>
+#include <memory>
 #include <string>
+#include <vector>
 
 class Terrain;
+class GLSLProgram;
+
+struct TrailSample {
+    glm::vec3 pos;      // posicao assente no terreno
+    glm::vec3 splineT;  // tangente da spline T(t) (para a orientacao lateral da fita)
+    glm::vec3 dir;      // direcao real do trilho assente (inclui o declive)
+    float s;            // distancia 3D percorrida desde o inicio (m)
+    float sH;           // distancia horizontal percorrida (m), para o declive
+};
+
+struct TrailStats {
+    float splineLength = 0;  // comprimento da curva P(t) (no ar)
+    float length = 0;        // comprimento do trilho assente (3D)
+    float up = 0, down = 0;  // desnivel positivo / negativo acumulado (D+ / D-)
+    float maxSlope = 0;      // declive maximo (fracao), janela de 10 m horizontais
+    float maxSlopeAt = 0;    // onde ocorre (m desde o inicio)
+    float minAlt = 0, maxAlt = 0;
+};
+
+// Malha da fita: so existe para dar acesso ao initBuffers protegido de TriangleMesh.
+class RibbonMesh : public TriangleMesh {
+public:
+    void build(std::vector<GLuint>& idx, std::vector<GLfloat>& pos,
+               std::vector<GLfloat>& nor, std::vector<GLfloat>& uv) {
+        initBuffers(&idx, &pos, &nor, &uv);
+    }
+};
 
 class Trail : public Drawable {
 public:
-    // Carrega os pontos do trilho e assenta-os no terreno.
-    bool load(const std::string& path, const Terrain& terrain);
+    Trail() = default;
+    Trail(const Trail&) = delete;
+    Trail& operator=(const Trail&) = delete;
+    ~Trail() override;
 
-    void render() const override;
+    // Le os pontos de controlo, constroi a spline e assenta o trilho no terreno.
+    bool load(const std::string& path, const Terrain& terrain,
+              const std::string& splineKind = "catmull-rom");
 
-    float length() const;                  // comprimento total (m)
-    glm::vec3 pointAt(float s) const;      // posicao a distancia s do inicio
-    glm::vec3 tangentAt(float s) const;    // direcao (unitaria) a distancia s
+    // Volta a assentar as amostras e a reconstruir fita/debug (apos mudar o terreno).
+    void drape(const Terrain& terrain);
+
+    // Alturas do terreno com o trilho "escavado": numa faixa de halfBand metros
+    // para cada lado, os vertices ficam a altura do eixo do trilho (corte
+    // transversal plano); ate 1 pixel mais longe ha uma transicao suave.
+    std::vector<float> carvedHeights(const Terrain& terrain, float halfBand = 1.5f) const;
+
+    void render() const override;  // fita
+    void renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale) const;
+    void printStats() const;
+
+    // Consultas por distancia ao longo do trilho assente (para a camara, Fase 3).
+    float length() const { return stats_.length; }
+    glm::vec3 pointAt(float s) const;
+    glm::vec3 tangentAt(float s) const;
+
+    const std::vector<TrailSample>& samples() const { return samples_; }
+    const std::vector<glm::vec3>& controlPoints() const { return control_; }
+    const TrailStats& stats() const { return stats_; }
+
+    float ribbonWidth = 1.5f;      // m
+    float ribbonLift = 0.05f;      // m acima da superficie
+    float sampleSpacing = 1.0f;    // m entre amostras
+
+private:
+    void buildRibbon(const Terrain& terrain);
+    void buildDebugGeometry();
+    void computeStats();
+    size_t sampleIndexAt(float s, float& frac) const;
+
+    std::vector<glm::vec3> control_;
+    std::unique_ptr<Spline> spline_;
+    std::vector<TrailSample> samples_;
+    TrailStats stats_;
+    RibbonMesh ribbon_;
+
+    // Debug: um VBO com [pontos de controlo | curva P(t) no ar | trilho assente]
+    GLuint debugVao_ = 0, debugVbo_ = 0;
+    GLsizei nCtrl_ = 0, nCurve_ = 0, nDraped_ = 0;
 };

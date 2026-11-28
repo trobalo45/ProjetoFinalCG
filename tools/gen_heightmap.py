@@ -95,15 +95,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out', nargs='?', default='assets/heightmaps/provisorio_1025.png')
     ap.add_argument('--size', type=int, default=1025)
-    ap.add_argument('--seed', type=int, default=1350)
+    ap.add_argument('--seed', type=int, default=7)
+    # Fase 2: valores mais suaves do que na Fase 1 (seed 1350, 8 oitavas, ganho
+    # 0.5, ^1.6). Com 10 m/px, as oitavas mais finas criavam "bossas" de ~40 m
+    # e um declive mediano de 39%: irrealista e sem nenhum trilho <= 20% possivel
+    # com 15-25 pontos (testado com tools/gen_trail.py). Agora o declive mediano
+    # e ~22%, tipico de uma serra. A seed 7 deu o melhor trilho entre as testadas.
+    ap.add_argument('--octaves', type=int, default=6)
+    ap.add_argument('--gain', type=float, default=0.38)
+    ap.add_argument('--power', type=float, default=2.0)
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
     shape = (args.size, args.size)
 
     # Forma geral suave (colinas/vales grandes) + cristas para as cumeadas.
-    base = fbm(shape, rng, base_freq=2, octaves=8)              # ~[-1,1]
-    ridges = fbm(shape, rng, base_freq=3, octaves=7, ridged=True)  # ~[0,1]
+    base = fbm(shape, rng, base_freq=2, octaves=args.octaves, gain=args.gain)  # ~[-1,1]
+    ridges = fbm(shape, rng, base_freq=3, octaves=args.octaves - 1, gain=args.gain, ridged=True)  # ~[0,1]
 
     base = (base - base.min()) / (base.max() - base.min())
     # As cristas pesam mais onde o terreno ja e alto (montanha), pouco nos vales.
@@ -112,7 +120,7 @@ def main():
     # Normalizar e aplicar uma curva de potencia: alarga os vales (planos no
     # fundo) e acentua os picos, como num relevo de origem glaciar.
     h = (h - h.min()) / (h.max() - h.min())
-    h = h ** 1.6
+    h = h ** args.power
 
     img16 = np.round(h * 65535).astype(np.uint16)
     write_png16(args.out, img16)
