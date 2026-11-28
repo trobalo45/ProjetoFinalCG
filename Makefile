@@ -42,13 +42,17 @@ heightmap:
 trail:
 	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png -o assets/trails/default.txt
 
-# Screenshots para o relatorio (docs/)
+# Screenshots para o relatorio (docs/). Trilho desenhado com a mascara (modo por omissao).
+#   fase3_*: camara do trilho; 3572 m = meio, 3670 m = antes da curva mais apertada (89 graus em 60 m)
 screenshots: $(TARGET)
 	./$(TARGET) --screenshot docs/fase1_terreno.png
 	./$(TARGET) --screenshot-top docs/fase2_aereo.png --debug
 	./$(TARGET) --screenshot-ground docs/fase2_chao.png
 	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.png --mode ribbon
-	./$(TARGET) --screenshot-ground docs/fase2_chao_mascara.png --mode mask
+	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.png --mode both
+	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.png
+	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.png
+	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.png
 
 clean:
 	rm -rf build $(TARGET)

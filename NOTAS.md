@@ -82,11 +82,12 @@ Nos bordos só há um vizinho, por isso usa-se a diferença para a frente/trás 
 - Textura: **ambientCG "Grass004" (CC0)**, só o mapa de cor (1K). Usa mipmaps e filtro trilinear + anisotrópico, para evitar o moiré de uma textura repetida ~400 vezes.
 
 ### Teclas
-WASD mover · rato olhar · Shift mais rápido · Espaço/C subir/descer · **F** wireframe · **R** recarregar shaders (se a compilação falhar, mantém-se o programa anterior e o erro aparece na consola) · **Esc** sair.
+WASD mover · rato olhar · Shift mais rápido · Espaço/C subir/descer (na Fase 3 passou a E/Q; ver a lista atualizada na Fase 3) · **F** wireframe · **R** recarregar shaders (se a compilação falhar, mantém-se o programa anterior e o erro aparece na consola) · **Esc** sair.
 
 ### Extras de desenvolvimento
 - `./biketrail --screenshot out.png`: desenha 10 frames, grava a imagem (`glReadPixels` + `stb_image_write`) e sai. Serve para o relatório.
-- MSAA 4x (`GLFW_SAMPLES`).
+- MSAA 4x (`GLFW_SAMPLES`) — extra.
+- Nevoeiro exponencial² — extra.
 
 ---
 
@@ -95,18 +96,18 @@ WASD mover · rato olhar · Shift mais rápido · Espaço/C subir/descer · **F*
 ### Visão geral
 
 ```
-assets/trails/default.txt  ──►  pontos de controlo (x, heightAt(x,z), z)
+assets/trails/default.txt  ──►  pontos de controlo (x, surfaceHeightAt(x,z), z)
                                    │
                                    ▼
                      Spline P(t), t ∈ [0,1]  (interface; CatmullRomSpline)
                                    │  tabela t ↔ s (comprimento de arco)
                                    ▼
               amostras a cada ~1 m de arco: t = tFromDistance(s)
-                                   │  y = heightAt(x, z)   ← "colar ao relevo"
+                                   │  y = surfaceHeightAt(x, z)   ← "colar ao relevo"
                                    ▼
         ┌──────────────┬───────────────┬───────────────┬──────────────┐
-        fita (ribbon)   máscara R8      estatísticas    debug (T)
-        TriangleMesh    TrailMask       D+/D-/declive   GL_POINTS/LINES
+        máscara R8      estatísticas    debug (T)       fita (extra)
+        TrailMask       D+/D-/declive   GL_POINTS/LINES TriangleMesh
 ```
 
 | Ficheiro | Responsabilidade |
@@ -165,19 +166,20 @@ Assim obtém-se a função crescente `s(t)`. A inversa `t = tFromDistance(s)` fa
 O `Trail` usa a mesma tabela para reamostrar: amostras em `s = i·L/n` (≈ 1 m), e **não** em `t` igualmente espaçado. Por isso as amostras ficam equidistantes ao longo da curva.
 
 ### Trilho colado ao relevo ("drape")
-A spline só conhece a altura nos pontos de controlo (`y = heightAt(x,z)` lido nesses pontos), e estes estão afastados até ~900 m. Entre eles, `P(t).y` é uma interpolação suave "no ar": atravessa morros e passa por cima de vales. Por isso, em cada amostra (a cada ~1 m) **substitui-se `y` por `heightAt(x, z)`**. A spline define o percurso em planta (XZ) e o terreno define a altura.
+A spline só conhece a altura nos pontos de controlo (`y` do terreno lido nesses pontos), e estes estão afastados até ~900 m. Entre eles, `P(t).y` é uma interpolação suave "no ar": atravessa morros e passa por cima de vales. Por isso, em cada amostra (a cada ~1 m) **substitui-se `y` pela altura do terreno em `(x, z)`**. A spline define o percurso em planta (XZ) e o terreno define a altura.
 
+- **Função de altura (desde a Fase 3): `Terrain::surfaceHeightAt`**, a altura *exata* dos triângulos desenhados (ver "fita" abaixo), e não a bilinear `heightAt`. Assim o trilho, a câmara e a máscara estão sobre a superfície que se vê no ecrã. Na Fase 2 usava-se a bilinear, e a diferença chega a ~1 m em células "torcidas".
 - Com a tecla **T** isto vê-se: a curva amarela é `P(t)` "no ar"; a vermelha é o trilho assente.
-- `pointAt(s)` e `tangentAt(s)` (Fase 3) usam as amostras assentes, com `s` = distância 3D ao longo do trilho real. A tangente aqui é a direção do trilho assente (inclui o declive), que é o que a câmara de uma bicicleta deve seguir.
+- `Trail::pointAt(s)` (câmara, Fase 3): `t = tFromDistance(s)`, `p = P(t)` e `y = surfaceHeightAt(p.x, p.z)`. `s` é o comprimento de arco da spline, e `Trail::length()` é o comprimento total da spline. `tangentAt(s)` é a direção do trilho assente (diferença central de ±0,5 m, inclui o declive).
 
 ### Pontos de controlo: formato e `tools/gen_trail.py`
-**Formato** (`assets/trails/*.txt`): uma linha por ponto, `x z` em metros, no sistema de coordenadas do terreno (centrado na origem, Y para cima, linha 0 do heightmap = z mínimo). `#` inicia comentário. A **altura não está no ficheiro**: vem de `Terrain::heightAt`. É este o formato que o futuro conversor de GPX vai escrever (lat/lon → x,z no sistema da DGT, descartando a altitude do GPS, que é pouco fiável).
+**Formato** (`assets/trails/*.txt`): uma linha por ponto, `x z` em metros, no sistema de coordenadas do terreno (centrado na origem, Y para cima, linha 0 do heightmap = z mínimo). `#` inicia comentário. A **altura não está no ficheiro**: vem do terreno (`Terrain::surfaceHeightAt`). É este o formato que o futuro conversor de GPX vai escrever (lat/lon → x,z no sistema da DGT, descartando a altitude do GPS, que é pouco fiável).
 
 **Escolha automática** (`make trail`):
 1. **Grafo**: nós a cada 50 m e arestas *retas* em 32 direções (50–212 m). Uma aresta só existe se o terreno **ao longo do segmento** (amostrado a 5 m) tiver declive ≤ 18% numa janela de 10 m. O custo é `comprimento·(1 + (declive_médio/0,08)²)`, que favorece descidas suaves e por isso cria curvas.
 2. **Dijkstra** a partir de 40 cumes candidatos (máximos locais). Para cada cume, testam-se os vales alcançáveis mais baixos a 2–4,5 km.
 3. ***String pulling***: a partir de cada ponto, salta-se para o ponto mais distante do caminho cujo segmento reto ainda é válido. Assim ficam poucos pontos de controlo.
-4. **Validação com a mesma curva da aplicação**: Catmull-Rom centrípeta 3D, reamostrada a 1 m e assente com a mesma bilinear. Onde passar de 20%, insere-se o ponto médio desse troço (que é válido) e repete-se.
+4. **Validação com a mesma curva da aplicação**: Catmull-Rom centrípeta 3D, reamostrada a 1 m e assente com a mesma função de altura (`surface_height_at`, igual a `surfaceHeightAt`). Onde passar de 20%, insere-se o ponto médio desse troço (que é válido) e repete-se.
 5. Fica o par **válido** (15–25 pontos, ≤ 20%, 4–8 km, sem viragens > 110°) com maior desnível, mais um bónus para alguma subida pelo meio.
 
 **Porquê esta abordagem (o que falhou antes)**:
@@ -186,7 +188,7 @@ A spline só conhece a altura nos pontos de controlo (`y = heightAt(x,z)` lido n
 - Viragens > 110° (inversões de marcha curtas) passavam a validação, mas a spline desenhava-as como laços. Foram proibidas.
 - **O heightmap da Fase 1 era demasiado rugoso**: declive mediano de 39%, com "bossas" de ~40 m vindas das oitavas finas do fBm. Nenhum par cume/vale tinha um trilho válido. Passou-se para 6 oitavas, ganho 0,38 e `h^2,0` (declive mediano de ~22%, típico de uma serra). Comparou-se com 3 seeds e ficou a 7. Quando chegarem os dados da DGT, o script corre igual sobre eles.
 
-**Resultado** (`assets/trails/default.txt`): 18 pontos, 7,44 km, D+ 49 m, D− 406 m, declive máximo de 18,5%, altitude 58–418 m. A aplicação calcula exatamente os mesmos valores, o que confirma que o Python e o C++ têm a mesma curva e o mesmo assentamento.
+**Resultado** (`assets/trails/default.txt`, regenerado na Fase 3 com a altura exata dos triângulos): 18 pontos, 7,15 km, D+ 49 m, D− 428 m, declive máximo de 19,1% (app: 19,0%; o Python amostra a spline um pouco menos finamente), altitude 39–418 m. Comprimento, D+/D− e altitudes coincidem com os da aplicação, o que confirma que o Python e o C++ têm a mesma curva e o mesmo assentamento. (Na Fase 2, com a bilinear, o trilho era outro: 7,44 km, D− 406 m, 18,5%.)
 
 ### Estatísticas (consola)
 - Comprimento da curva `P(t)` e do trilho assente (3D; é um pouco maior porque segue as ondulações do chão).
@@ -194,7 +196,9 @@ A spline só conhece a altura nos pontos de controlo (`y = heightAt(x,z)` lido n
 - **Declive máximo**: `|Δh| / distância horizontal`, numa janela de 10 m. Amostra a amostra (1 m), o valor seria dominado por pequenas irregularidades da interpolação. A distância é a horizontal porque é assim que um declive em % se define.
 - Altitude mínima e máxima.
 
-### Técnica 1: fita (ribbon)
+### Extra: fita (ribbon)
+> **Extra, não é requisito.** A técnica pedida pelo enunciado (3.3) é a máscara (abaixo). A fita ficou para comparação no relatório (tecla **M**).
+
 Uma malha de triângulos própria (`RibbonMesh : TriangleMesh`), com 2 vértices por amostra:
 
 ```
@@ -205,11 +209,11 @@ y(vértice) = surfaceHeightAt(x, z) + 0,05 m
 
 - **A altura é calculada em cada vértice**, não copiada do eixo. Assim a fita inclina com a encosta lateral e não fica a "flutuar" de um lado nem enterrada do outro.
 - **`surfaceHeightAt` vs `heightAt`**: a GPU desenha cada célula de 10 m como 2 triângulos (interpolação linear por triângulo), e a bilinear é outra superfície. Numa célula "torcida" a diferença chega a ~1 m, o que enterraria uma fita a 5 cm. Por isso a fita usa a altura exata do triângulo (mesma diagonal do index buffer). O trilho, as estatísticas e a câmara continuam a usar a bilinear, que é mais suave.
-- **z-fighting**: a 5 cm, ao longe a precisão do depth buffer (24 bits, near = 1 m) já é de dezenas de cm, e a fita "cintilaria" com a relva. `glPolygonOffset(−1, −2)` desloca a profundidade da fita para a câmara, numa quantidade proporcional à resolução do depth buffer naquele ponto.
+- **z-fighting**: a 5 cm, ao longe a precisão do depth buffer já é de dezenas de cm (ver "near/far" na Fase 3), e a fita "cintilaria" com a relva. `glPolygonOffset(−1, −2)` desloca a profundidade da fita para a câmara, numa quantidade proporcional à resolução do depth buffer naquele ponto.
 - UV: `u` atravessa a fita (0..1) e `v = s / w` ao longo dela (a textura não estica). Usa a textura **ambientCG Ground054** (CC0, terra batida) e o mesmo Phong do terreno (`trail.frag` partilha o `terrain.vert`). As margens são ligeiramente escurecidas.
 
-### Técnica 2: máscara no terreno
-Os "triângulos do trilho" são os próprios triângulos do terreno: o `terrain.frag` lê uma textura R8 (`TrailMask`) com os UV globais [0,1] e mistura relva com terra.
+### Técnica principal: máscara no terreno (enunciado 3.3)
+**Modo por omissão** no arranque e nos screenshots. Os "triângulos do trilho" são os próprios triângulos do terreno: o `terrain.frag` lê uma textura R8 (`TrailMask`) com os UV globais [0,1] e mistura relva com terra.
 
 - **O que a máscara guarda: a distância ao eixo, não uma cobertura 0/1**: `texel = 255·(1 − min(d, 8 m)/8 m)`. A distância varia linearmente no espaço, por isso a filtragem bilinear da GPU reconstrói-a bem entre texels. A largura e a suavidade da borda decidem-se no shader:
   ```
@@ -222,7 +226,7 @@ Os "triângulos do trilho" são os próprios triângulos do terreno: o `terrain.
 - **Rasterização no CPU**: para cada segmento entre amostras, percorrem-se os texels da sua caixa envolvente alargada em 8 m e guarda-se a menor distância texel→segmento (ponto–segmento, não ponto–amostra, para não haver "recortes" entre amostras). Como o byte codificado diminui com a distância, basta um `max`.
 - Mipmaps + trilinear: ao longe o trilho não cintila.
 
-### Fita vs máscara (para o relatório)
+### Máscara vs fita (para o relatório)
 | | Fita | Máscara |
 |---|---|---|
 | Geometria | ~15 k triângulos extra | nenhuma (usa os do terreno) |
@@ -232,9 +236,11 @@ Os "triângulos do trilho" são os próprios triângulos do terreno: o `terrain.
 | Bordas | recortadas (escurecidas no shader) | suaves e irregulares (smoothstep + ruído) |
 | Mudar largura | reconstruir a malha | um uniform |
 
-Combinadas (modo por omissão), a máscara faz de "terra gasta" à volta e a fita de piso do trilho. Ver `docs/fase2_chao.png`, `docs/fase2_chao_fita.png` e `docs/fase2_chao_mascara.png`.
+A tecla **M** (extra) alterna máscara → fita → ambas. Combinadas, a máscara faz de "terra gasta" à volta e a fita de piso do trilho. Ver `docs/fase2_chao.png` (máscara), `docs/fase2_chao_fita.png` e `docs/fase2_chao_ambas.png`.
 
-### Escavar o trilho (tecla G)
+### Extra: escavar o trilho (tecla G)
+> **Extra, não é requisito.**
+
 `Trail::carvedHeights()` calcula, para cada vértice da grelha, a distância `d` ao segmento do trilho mais próximo (em XZ) e a altura do eixo nesse ponto (`h_eixo`). Depois:
 
 ```
@@ -245,15 +251,191 @@ h' = mix(h, h_eixo, w)
 
 O corte transversal fica plano e a fita deixa de ficar torta na lateral. Depois chama-se `Terrain::setHeights()`, que recalcula as normais e reenvia posições e normais com `glBufferSubData` (o index buffer não muda), e por fim `Trail::drape()` volta a assentar o trilho e a fita. Carregar outra vez em G repõe o heightmap original.
 
-**Limitação (10 m/px)**: a faixa de 3 m é mais estreita do que uma célula. Na prática, só os vértices das células atravessadas pelo trilho se mexem (até ~10 m para cada lado) e o efeito é subtil. Esses vértices recebem a altura do ponto do eixo mais próximo, o que cria pequenos degraus ao longo do trilho: D+ passa de 49 para 59 m e o declive máximo de 18,5% para 20,4%. Com o MDT da DGT a resolução mais fina (ex. 2 m/px), a faixa já abrange vários vértices e o efeito fica correto.
+**Limitação (10 m/px)**: a faixa de 3 m é mais estreita do que uma célula. Na prática, só os vértices das células atravessadas pelo trilho se mexem (até ~10 m para cada lado) e o efeito é subtil. Esses vértices recebem a altura do ponto do eixo mais próximo, o que cria pequenos degraus ao longo do trilho: com o trilho atual, D+ passa de 49 para 55 m e o declive máximo de 19,0% para 21,2%. Com o MDT da DGT a resolução mais fina (ex. 2 m/px), a faixa já abrange vários vértices e o efeito fica correto.
 
 ### Debug (tecla T)
 Desenha-se por cima de tudo (depth test desligado), com um VBO `[pontos de controlo | P(t) | trilho assente]`:
 - pontos de controlo: `GL_POINTS` de 14 px (×2 no Retina), redondos via `gl_PointCoord` + `discard`; precisa de `glEnable(GL_PROGRAM_POINT_SIZE)`;
 - `P(t)` "no ar" a amarelo e o trilho assente a vermelho (`GL_LINE_STRIP`). No core profile do Mac `glLineWidth > 1` não é suportado, por isso as linhas têm 1 px.
 
-### Teclas (acumulado)
-WASD/rato/Shift/Espaço/C · F wireframe · R recarregar shaders · **M** fita → máscara → ambas · **T** debug do trilho · **G** escavar · Esc sair.
+### Teclas
+Ver a lista atualizada na Fase 3 (ou carregar em **H**).
 
 ### Screenshots (`make screenshots`)
-`--screenshot-top` (vista aérea centrada no trilho, sem nevoeiro; com `--debug` para o trilho se ver a esta escala, onde 1,5 m < 1 píxel) e `--screenshot-ground` (ao nível do chão, perto do trilho). Opções `--mode ribbon|mask|both`, `--debug`, `--carve`, `--trail f.txt`.
+`--screenshot-top` (vista aérea centrada no trilho, sem nevoeiro; com `--debug` para o trilho se ver a esta escala, onde 1,5 m < 1 píxel) e `--screenshot-ground` (ao nível do chão, perto do trilho). Opções `--mode mask|ribbon|both` (por omissão `mask`), `--debug`, `--carve`, `--trail f.txt`.
+
+---
+
+## Fase 3: câmara que segue o trilho + input
+
+### Ficheiros
+| Ficheiro | Responsabilidade |
+|---|---|
+| `src/Camera.{h,cpp}` | `enum class CameraMode { Free, FollowTrail, ThirdPerson, TopDown }`; `followTrail()` (3.1); a câmara livre da Fase 1 |
+| `src/Ride.{h,cpp}` | o "ciclista": `s` (m), velocidade, auto/manual, pausa, loop, fim |
+| `src/Input.{h,cpp}` | tabela única tecla → ação, callbacks GLFW, ajuda (H) |
+| `src/Trail.{h,cpp}` | `pointAt(s)` / `tangentAt(s)` sobre o trilho assente |
+
+A `Camera` decide **como** se vê (posição, orientação, projeção). O `Ride` decide **onde** se está e **como** se anda. Assim a futura câmara de 3.ª pessoa ou a vista de cima reutilizam o mesmo `Ride`: basta um novo `case` na `Camera`.
+
+### Câmara do trilho (enunciado 3.1)
+O enunciado define:
+
+```
+pos    = P(t) + up · height
+target = P(t + Δt)
+view   = lookAt(pos, target, up),     up = (0, 1, 0)
+```
+
+A implementação (`Camera::followTrail`) usa o comprimento de arco `s` em vez de `t`, e o trilho **assente** em vez da curva "no ar":
+
+```
+t      = tFromDistance(s)
+P(s)   = ( P(t).x,  surfaceHeightAt(P(t).x, P(t).z),  P(t).z )      ← Trail::pointAt
+pos    = P(s) + up · 1,7 m                                           (olhos de um ciclista)
+target = P(s + Δs),   Δs = 8 m (Camera::lookAhead)
+view   = lookAt(pos, pos + dir, up),   dir = direção suavizada de (target − pos)
+```
+
+- **Porquê `s` e não `t`**: com `t` a velocidade no ecrã dependeria do comprimento de cada troço (ver "Parametrização por comprimento de arco" na Fase 2). Com `s += v·dt` e `t = tFromDistance(s)`, 20 km/h são 20 km/h em todo o trilho.
+- **Porquê o trilho assente e não `P(t).y`**: entre pontos de controlo, `P(t).y` passa metros acima ou abaixo do chão. A câmara voaria sobre os vales e entraria nos morros. Com `y = surfaceHeightAt` (a mesma função da fita e da máscara), os olhos ficam sempre a 1,7 m da superfície que se vê. **Relação com a fórmula do enunciado**: é `P(t) + up·height` com `P(t)` substituído pelo seu assentamento no terreno, `(P(t).x, h_terreno(P(t).x, P(t).z), P(t).z)`. O `height` do enunciado continua a ser a altura dos olhos acima do trilho.
+- **Alvo no chão**: `target = P(s+Δs)` está no chão. Visto de 1,7 m, a 8 m, o olhar fica ~12° para baixo, como um ciclista a olhar para o trilho. `Camera::targetHeight` permite subir o alvo (`= 1,7` dá um olhar paralelo ao chão).
+- **Fim do trilho**: depois de `L`, o alvo é prolongado em linha reta segundo a tangente final. Assim a câmara não "dobra" para baixo nos últimos 8 m. Sem loop, o `Ride` para em `s = L`. Com **L** (loop), volta a `s = 0` (mantendo o excesso, `fmod`).
+- `Trail::length()` = comprimento da spline (7,14 km); o trilho assente mede 7,15 km.
+
+### Suavização do olhar (porquê exponencial)
+O trilho assente é linear por triângulos (células de 10 m). Cada vez que a câmara (ou o alvo) atravessa uma aresta, a inclinação muda de repente e a velocidade angular do olhar dá um salto, que se sente como "tremer".
+
+Mediu-se ao longo do trilho todo (`pitch` a cada frame, 20 km/h, 60 FPS; aceleração angular = 2.ª diferença do `pitch`):
+
+| Método | aceleração angular p99 | máximo |
+|---|---|---|
+| sem suavizar, `P(s+8)` | 26 °/s² | 497 °/s² |
+| média espacial de 9 pontos em [s+4, s+12] | 19 °/s² | 497 °/s² |
+| média espacial de 17 pontos em [s+2, s+16] | 15 °/s² | 447 °/s² |
+| **exponencial, τ = 0,25 s** | **8 °/s²** | **35 °/s²** |
+
+A média espacial do alvo quase não ajuda nos picos, porque os saltos vêm sobretudo da **posição** da câmara a passar as arestas, e não do alvo. Escolheu-se a média exponencial da direção:
+
+```
+dir ← normalize( mix(dir, normalize(target − pos), 1 − e^(−dt/τ)) ),     τ = 0,25 s
+```
+
+- `1 − e^(−dt/τ)` é o peso exato de um filtro de 1.ª ordem com constante de tempo τ. O resultado **não depende dos FPS**: o pico mede 32 / 35 / 36 °/s² a 30 / 60 / 144 FPS. Um peso fixo por frame (ex. 0,1) suavizaria o dobro a 120 FPS do que a 60.
+- **Custo**: um atraso no olhar ≤ 3,5° a 20 km/h (p99 1,4°) e ≤ 8,7° a 50 km/h. É desprezável com Δs = 8 m.
+- **Snap**: quando `s` salta (arranque, Backspace, loop, `--follow`, entrar no modo com Tab), a direção é posta diretamente no valor exato. Os screenshots `--follow` são por isso deterministas.
+- A posição **não** é suavizada (é a fórmula do enunciado). O "balanço" vertical ao passar arestas é um movimento real do ciclista sobre o terreno.
+
+### Cabeça (rato em modo trilho)
+O rato soma desvios `headYaw` / `headPitch` à direção do trilho, limitados a ±90° / ±45°. Depois de 1,5 s sem mexer o rato, voltam a 0 com `offset *= e^(−dt/0,35 s)`. É o mesmo raciocínio de independência dos FPS: ao fim de 1 s resta ~6% do desvio.
+
+### Modos de movimento (`Ride`)
+- **Automático** (por omissão): `v = 20 km/h` constante; `+`/`-` ajustam ±2 km/h (0–60). `s += v·dt`.
+- **Manual** (tecla **P**, "piloto automático"): W acelera `1,5 m/s²`; S trava a `4 m/s²` e, parado, faz marcha-atrás a `0,8 m/s²` até `−5,4 km/h`. Há atrito de rolamento (`0,15 m/s²`) mais resistência do ar (`0,004·v²`), sempre contra o movimento e sem nunca inverter o sentido. Velocidade máxima de 54 km/h. Sem física de declive (fica para um extra).
+- Tudo é multiplicado por `dt`. Testado: 6 s a acelerar + 4 s em roda livre dá 22,47 km/h a 30 FPS e 22,49 km/h a 144 FPS.
+- **Espaço** pausa; **Backspace** volta ao início; **L** liga o loop. Ao passar para manual, mantém-se a velocidade atual.
+
+### Modos de câmara
+- **Tab** alterna trilho ↔ livre. Todos os modos escrevem no mesmo estado (`pos_`, `yaw_`, `pitch_`), por isso a câmara livre começa exatamente onde estava a do trilho, sem saltos. Ao voltar ao trilho, a câmara regressa ao `s` do `Ride`. Na câmara livre, W/S movem a câmara e não a bicicleta (que continua no modo em que estava).
+- `ThirdPerson` e `TopDown` já existem no `enum` e em `modeName()`. Falta só o `case` com a posição e o alvo.
+
+### near / far e precisão do depth buffer
+A profundidade guardada (perspetiva, `far ≫ near`) é `z_w ≈ 1 − near/z`. Derivando, um passo do depth buffer (`2^−b`) corresponde a
+
+```
+Δz ≈ z² / (near · 2^b)
+```
+
+O erro cresce com o **quadrado** da distância e é inversamente proporcional ao **near**; o far quase não conta. O driver reporta um depth buffer de 32 bits. Como o Metal pode guardá-lo como float32 (24 bits de mantissa perto de 1), usa-se a estimativa conservadora `b = 24`:
+
+| distância | near = 1 m (câmara livre) | near = 0,1 m (câmara do trilho) |
+|---|---|---|
+| 100 m | 0,6 mm | 6 mm |
+| 1 km | 6 cm | 0,6 m |
+| 5 km | 1,5 m | 15 m |
+
+- **Câmara do trilho: near = 0,1 m.** Os olhos estão a 1,7 m do chão: com near = 1 m, o chão perto dos pés e o trilho no fundo de uma curva apertada seriam cortados.
+- **Câmara livre: near = 1 m** (anda a centenas de metros de altura). Ganha 10× de precisão ao longe. O near muda em `Camera::setMode`.
+- **far = 20 km** em ambas. O terreno tem 14,5 km de diagonal e, com o nevoeiro, a 20 km o terreno já tem a cor do céu. Baixar o far quase não melhora a precisão; aumentar o near é que melhora.
+- **Porque é que 15 m de erro a 5 km não se vê**: o terreno é uma única superfície (heightfield). Só há "competição" de profundidade nas silhuetas, onde uma cumeada tapa o que está atrás, e aí as superfícies estão normalmente a centenas de metros. A máscara do trilho é desenhada no shader do terreno, sem geometria sobreposta, por isso não pode ter z-fighting. A única geometria quase coplanar é a fita (extra), protegida pelo `glPolygonOffset`, que escala com a resolução do depth naquele ponto. Nos screenshots não há artefactos nas cumeadas distantes.
+- **Alternativas que o GL 4.1 não permite**: *reverse-Z* com depth float (a melhor solução) precisa de `glClipControl` (GL 4.5). Um depth logarítmico (`gl_FragDepth`) desligaria o early-z. Dividir o frustum em duas passagens (perto/longe) duplicaria o custo. Nenhuma se justifica com estes resultados.
+
+### Input centralizado (`src/Input.cpp`)
+- **Uma tabela** `kBindings[]`: ação → até 2 teclas e/ou um carácter, mais o texto da ajuda e o grupo. O `main.cpp` só usa `Input::isDown(Action::…)` (contínuas) e `Input::wasPressed(Action::…)` (toggles); não conhece teclas. A ajuda (**H**, e no arranque) é gerada da mesma tabela.
+- **`+` / `-` são lidos como caracteres** (`glfwSetCharCallback`), não como teclas. Os códigos de tecla do GLFW correspondem à posição no teclado **americano**, e num teclado português o `+` está noutro sítio. O carácter respeita o layout do sistema e o teclado numérico, e com a tecla mantida as repetições vão aumentando a velocidade.
+- Na Fase 3, subir/descer da câmara livre passou de Espaço/C para **E/Q**, porque o Espaço passou a ser a pausa.
+
+### Teclas
+| Tecla | Ação |
+|---|---|
+| Tab | câmara: trilho (1.ª pessoa) / livre |
+| P | piloto automático: auto / manual |
+| + / - | auto: ±2 km/h |
+| W / S (ou ↑ / ↓) | manual: acelerar / travar e marcha-atrás · livre: frente / trás |
+| Espaço | pausa |
+| Backspace | voltar ao início |
+| L | loop |
+| A / D, E / Q, Shift | câmara livre: lados, subir/descer, mais rápido |
+| Rato | olhar (no trilho: relativo à direção, volta ao centro sozinho) |
+| F / R / T / H / Esc | wireframe / recarregar shaders / debug do trilho / ajuda / sair |
+| M / G | extras: máscara → fita → ambas / escavar |
+
+**Título da janela** (2×/s): `camara trilho (1a pessoa) | auto | 20.0 km/h | 1.23 / 7.14 km | alt 312 m | 60 FPS`, ou seja, modo de câmara, auto/manual (+ pausa/fim/loop), velocidade, distância percorrida / total, altitude do trilho (ou da câmara, no modo livre) e FPS.
+
+### Screenshots (`make screenshots`)
+`--follow <m>` põe a câmara do trilho em `s = m`, parada. Com `--screenshot f.png`, grava e sai.
+- `docs/fase3_inicio.png` (0 m), `docs/fase3_meio.png` (3572 m = L/2), `docs/fase3_curva.png` (3670 m, antes da curva mais apertada do trilho: 89° em 60 m, encontrada medindo a variação de rumo ao longo da spline).
+
+---
+
+## Checklist do enunciado
+
+> As descrições dos requisitos foram reconstruídas a partir das indicações dadas em cada fase (não do texto completo do enunciado). Convém confirmá-las com o PDF antes de entregar.
+
+### Secção 2: módulos
+| Módulo | Onde | Como se demonstra |
+|---|---|---|
+| Câmara | `src/Camera.{h,cpp}` (`CameraMode`, `followTrail`, `move`/`rotate`, `view`, `projection`) | Tab alterna trilho/livre; título mostra o modo |
+| Terreno | `src/Terrain.{h,cpp}` (`load`, `computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt`) | arranque imprime dimensões/alturas/triângulos; F mostra a malha |
+| Trilho | `src/Trail.{h,cpp}`, `src/Spline.{h,cpp}`, `src/CatmullRomSpline.{h,cpp}`, `src/TrailMask.{h,cpp}` | consola imprime estatísticas; T mostra pontos e curvas |
+| Input | `src/Input.{h,cpp}` (tabela `kBindings`, `isDown`, `wasPressed`, `printHelp`) | H imprime as teclas; nenhuma tecla é tratada fora deste módulo |
+
+### 3.1 Câmara que segue o trilho
+| Requisito | Onde | Como se demonstra |
+|---|---|---|
+| `pos = P(t) + up·h` | `Camera::followTrail` + `Trail::pointAt` (P assente, h = 1,7 m) | `make run` (arranca no trilho); `docs/fase3_*.png` |
+| `target = P(t + Δt)` | `Camera::followTrail` (`lookAhead` = 8 m, prolongado no fim) | idem; a câmara antecipa as curvas (`fase3_curva.png`) |
+| `lookAt(pos, target, up)` | `Camera::view` (`glm::lookAt`) | idem |
+| velocidade uniforme | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`) | título: distância cresce 5,56 m/s a 20 km/h |
+| suavização independente dos FPS | `Camera::followTrail` (`1 − exp(−dt/τ)`) | medições na secção "Suavização" |
+
+### 3.2 Terreno a partir de heightmap
+| Requisito | Onde | Como se demonstra |
+|---|---|---|
+| heightmap → malha (PNG 8/16 bits) | `Texture::loadGray`, `Terrain::load` | `make run` / `docs/fase1_terreno.png`; F = wireframe |
+| escala configurável (m/px, desnível) | `TerrainConfig` | NOTAS, "Escala e coordenadas" |
+| index buffer | `Terrain::load` (2 triângulos por célula) | F |
+| normais | `Terrain::computeNormals` (diferenças centrais) | iluminação Phong (`shaders/terrain.frag`) |
+| textura | `Texture::loadTexture` + `uTiling` | relva em toda a superfície |
+| consultas de altura/normal | `heightAt`, `surfaceHeightAt`, `normalAt` | câmara assente no chão; câmara livre não atravessa o terreno |
+
+### 3.3 Trilho
+| Requisito | Onde | Como se demonstra |
+|---|---|---|
+| curva `P(t)`, `t ∈ [0,1]` | `Spline::P`, `CatmullRomSpline::P` | T: curva amarela |
+| tangente `T(t) = P'(t)` | `Spline::T` | (usada na orientação; `Trail::tangentAt` para a câmara) |
+| pontos de controlo de ficheiro | `Trail::load` (`assets/trails/default.txt`) | editar o ficheiro e reiniciar |
+| trilho sobre o relevo | `Trail::drape` (y = `surfaceHeightAt`) | T: curva vermelha (assente) vs amarela (no ar) |
+| **triângulos do trilho identificados no heightmap** | **`TrailMask::build` + `shaders/terrain.frag` (máscara)** | modo por omissão; `docs/fase2_chao.png`, `docs/fase3_*.png` |
+| integração do código do professor | `Spline` (interface) + `makeSpline` | ver "Curva: interface `Spline`" (pendente: falta o `interpolationspline3D.zip`) |
+
+## Extras já feitos
+| Extra | Onde | Tecla / opção |
+|---|---|---|
+| Fita (ribbon) com polygon offset e altura exata | `Trail::buildRibbon`, `shaders/trail.frag` | M, `--mode ribbon|both` |
+| Alternar técnica do trilho | `main.cpp` (`TrailMode`) | M |
+| Escavar o trilho no terreno | `Trail::carvedHeights`, `Terrain::setHeights` | G, `--carve` |
+| Nevoeiro exponencial² | `terrain.frag`, `trail.frag` (`uFogDensity`) | sempre ligado |
+| MSAA 4× | `main.cpp` (`GLFW_SAMPLES`) | sempre ligado |
+| (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
+| (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |

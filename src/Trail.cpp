@@ -39,7 +39,7 @@ bool Trail::load(const std::string& path, const Terrain& terrain, const std::str
         }
         if (!terrain.contains(x, z)) std::fprintf(stderr, "%s:%d: ponto fora do terreno\n", path.c_str(), lineNo);
         // A altura NAO vem do ficheiro: vem do terreno.
-        control_.emplace_back(x, terrain.heightAt(x, z), z);
+        control_.emplace_back(x, terrain.surfaceHeightAt(x, z), z);
     }
     if (control_.size() < 2) {
         std::fprintf(stderr, "Trilho %s: precisa de pelo menos 2 pontos\n", path.c_str());
@@ -47,6 +47,7 @@ bool Trail::load(const std::string& path, const Terrain& terrain, const std::str
     }
 
     spline_ = makeSpline(splineKind, control_);
+    terrain_ = &terrain;
     drape(terrain);
     return true;
 }
@@ -62,10 +63,10 @@ void Trail::drape(const Terrain& terrain) {
         float t = spline_->tFromDistance(L * float(i) / float(n));
         glm::vec3 p = spline_->P(t);
         TrailSample& smp = samples_[(size_t)i];
-        smp.pos = glm::vec3(p.x, terrain.heightAt(p.x, p.z), p.z);  // colar ao relevo
+        smp.pos = glm::vec3(p.x, terrain.surfaceHeightAt(p.x, p.z), p.z);  // colar ao relevo
         smp.splineT = spline_->T(t);
     }
-    // Distancias acumuladas e direcao do trilho ja assente.
+    // Distancias acumuladas no trilho ja assente.
     for (size_t i = 0; i < samples_.size(); ++i) {
         TrailSample& smp = samples_[i];
         if (i == 0) {
@@ -75,8 +76,6 @@ void Trail::drape(const Terrain& terrain) {
             smp.s = samples_[i - 1].s + glm::length(d);
             smp.sH = samples_[i - 1].sH + std::sqrt(d.x * d.x + d.z * d.z);
         }
-        size_t a = (i == 0) ? 0 : i - 1, b = std::min(i + 1, samples_.size() - 1);
-        smp.dir = glm::normalize(samples_[b].pos - samples_[a].pos);
     }
 
     computeStats();
@@ -247,31 +246,17 @@ std::vector<float> Trail::carvedHeights(const Terrain& terrain, float halfBand) 
 }
 
 // ------------------------------------------------------------------ consultas
-size_t Trail::sampleIndexAt(float s, float& frac) const {
-    if (samples_.size() < 2) {
-        frac = 0.0f;
-        return 0;
-    }
-    s = std::clamp(s, 0.0f, samples_.back().s);
-    auto it = std::upper_bound(samples_.begin(), samples_.end(), s,
-                               [](float v, const TrailSample& smp) { return v < smp.s; });
-    size_t i = std::min(size_t(std::max<long>(long(it - samples_.begin()) - 1, 0)), samples_.size() - 2);
-    float ds = samples_[i + 1].s - samples_[i].s;
-    frac = ds > 0.0f ? (s - samples_[i].s) / ds : 0.0f;
-    return i;
-}
-
 glm::vec3 Trail::pointAt(float s) const {
-    if (samples_.empty()) return glm::vec3(0.0f);
-    float f;
-    size_t i = sampleIndexAt(s, f);
-    if (samples_.size() < 2) return samples_[0].pos;
-    return glm::mix(samples_[i].pos, samples_[i + 1].pos, f);
+    if (!spline_ || !terrain_) return glm::vec3(0.0f);
+    // Comprimento de arco -> parametro: e isto que torna a velocidade uniforme.
+    glm::vec3 p = spline_->P(spline_->tFromDistance(s));
+    return glm::vec3(p.x, terrain_->surfaceHeightAt(p.x, p.z), p.z);
 }
 
 glm::vec3 Trail::tangentAt(float s) const {
-    if (samples_.size() < 2) return glm::vec3(0, 0, -1);
-    float f;
-    size_t i = sampleIndexAt(s, f);
-    return glm::normalize(glm::mix(samples_[i].dir, samples_[i + 1].dir, f));
+    const float h = 0.5f;  // m
+    float a = std::max(s - h, 0.0f), b = std::min(s + h, length());
+    glm::vec3 d = pointAt(b) - pointAt(a);
+    float len = glm::length(d);
+    return len > 1e-6f ? d / len : glm::vec3(0, 0, -1);
 }

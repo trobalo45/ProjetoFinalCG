@@ -22,7 +22,7 @@ candidatos a pontos de controlo, e cada aresta seja um troco RETO valido:
   3. "String pulling": a partir de cada ponto salta-se para o ponto mais
      distante do caminho cujo segmento reto ainda e valido -> poucos pontos.
   4. Validacao com a MESMA curva da aplicacao (Catmull-Rom centripeta), assente
-     no terreno com interpolacao bilinear (= Terrain::heightAt), a cada 1 m.
+     no terreno com a altura exata dos triangulos (= Terrain::surfaceHeightAt), a cada 1 m.
      Onde o declive passar MAX_SLOPE, insere-se o ponto medio desse troco reto
      (que e valido), puxando a spline para a reta. Repete ate MAX_POINTS.
   5. Como o cume mais alto raramente tem uma descida <= 20% com <= 25 pontos,
@@ -60,7 +60,7 @@ DIRS = [(dr, dc) for dr in range(-3, 4) for dc in range(-3, 4)
 
 
 class Terrain:
-    """Espelho de src/Terrain: mesmas coordenadas e mesma bilinear que heightAt."""
+    """Espelho de src/Terrain: mesmas coordenadas, heightAt (bilinear) e surfaceHeightAt."""
 
     def __init__(self, path, mpp, max_height):
         img = np.array(Image.open(path))
@@ -85,13 +85,28 @@ class Terrain:
         bot = h[r + 1, c] + (h[r + 1, c + 1] - h[r + 1, c]) * fx
         return top + (bot - top) * fz
 
+    def surface_height_at(self, x, z):
+        """Altura EXATA da malha desenhada (= Terrain::surfaceHeightAt): cada celula
+        sao 2 triangulos, (c,r)-(c,r+1)-(c+1,r) se fx+fz <= 1, senao o outro.
+        E a altura que a aplicacao usa para o trilho assente (Fase 3)."""
+        gx = np.clip((np.asarray(x) - self.min_x) / self.mpp, 0, self.cols - 1)
+        gz = np.clip((np.asarray(z) - self.min_z) / self.mpp, 0, self.rows - 1)
+        c = np.minimum(gx.astype(int), self.cols - 2)
+        r = np.minimum(gz.astype(int), self.rows - 2)
+        fx, fz = gx - c, gz - r
+        h = self.h
+        h00, h10, h01, h11 = h[r, c], h[r, c + 1], h[r + 1, c], h[r + 1, c + 1]
+        low = h00 + (h10 - h00) * fx + (h01 - h00) * fz
+        high = h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz)
+        return np.where(fx + fz <= 1, low, high)
+
     def segment_slope(self, a, b):
         """Declive maximo (janela WINDOW) ao longo do segmento reto a->b (XZ)."""
         L = np.linalg.norm(b - a)
         n = max(int(np.ceil(L / SAMPLE)), 2)
         t = np.linspace(0, 1, n + 1)
         p = a[None, :] + t[:, None] * (b - a)[None, :]
-        h = self.height_at(p[:, 0], p[:, 1])
+        h = self.surface_height_at(p[:, 0], p[:, 1])
         k = max(int(round(WINDOW / (L / n))), 1)
         k = min(k, n)
         return np.max(np.abs(h[k:] - h[:-k])) / (k * L / n)
@@ -128,7 +143,7 @@ def drape(T, ctrl):
     cada amostra assente no terreno (y = height_at). Devolve sH (distancia
     horizontal acumulada), x, z, h e o segmento de controlo de cada amostra."""
     P = np.asarray(ctrl, float)
-    P3 = np.column_stack([P[:, 0], T.height_at(P[:, 0], P[:, 1]), P[:, 1]])
+    P3 = np.column_stack([P[:, 0], T.surface_height_at(P[:, 0], P[:, 1]), P[:, 1]])
     dense, sps = catmull_rom_centripetal(P3)
     seg_of = np.minimum(np.arange(len(dense)) // sps, len(ctrl) - 2)
     cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(dense, axis=0), axis=1))])
@@ -138,7 +153,7 @@ def drape(T, ctrl):
     z = np.interp(s, cum, dense[:, 2])
     seg = seg_of[np.minimum(np.searchsorted(cum, s), len(dense) - 1)]
     sH = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(z)))])
-    return sH, x, z, T.height_at(x, z), seg
+    return sH, x, z, T.surface_height_at(x, z), seg
 
 
 def slope_profile(sH, h):
@@ -167,7 +182,7 @@ def build_graph(T):
         r0, c0 = rr[valid], cc[valid]
         x0, z0 = T.world(c0 * NODE_STEP, r0 * NODE_STEP)
         t = np.linspace(0, 1, n + 1)[:, None]
-        hs = T.height_at(x0 + t * dc * NODE_STEP * T.mpp, z0 + t * dr * NODE_STEP * T.mpp)  # (n+1, m)
+        hs = T.surface_height_at(x0 + t * dc * NODE_STEP * T.mpp, z0 + t * dr * NODE_STEP * T.mpp)  # (n+1, m)
         smax = np.max(np.abs(hs[k:] - hs[:-k]), axis=0) / (k * L / n)
         g = np.abs(hs[-1] - hs[0]) / L
         ok = np.zeros((R, C), bool)

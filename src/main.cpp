@@ -1,25 +1,26 @@
 /*
  * BikeTrail - Projeto final de Computacao Grafica (14350, UBI)
  * FASE 1: janela + terreno a partir de heightmap + camara livre.
- * FASE 2: trilho (spline, reamostragem assente no terreno, fita e mascara).
+ * FASE 2: trilho (spline, reamostragem assente no terreno, mascara; fita como extra).
+ * FASE 3: camara que segue o trilho, modos auto/manual, input centralizado.
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
  *   --trail f.txt              pontos de controlo (por omissao assets/trails/default.txt)
- *   --screenshot f.png         vista inicial; grava a imagem e sai
+ *   --follow m                 camara do trilho a m metros do inicio (parada)
+ *   --screenshot f.png         grava a imagem e sai (vista inicial, ou a do --follow)
  *   --screenshot-top f.png     vista aerea com o trilho todo
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
- *   --mode ribbon|mask|both    tecnica de desenho do trilho (como a tecla M)
+ *   --mode mask|ribbon|both    tecnica de desenho do trilho (como a tecla M)
  *   --debug                    pontos de controlo e curvas (como a tecla T)
  *   --carve                    trilho escavado (como a tecla G)
  *
- * Teclas: WASD mover, rato olhar, Shift mais rapido, Espaco/C subir/descer,
- *         F wireframe, R recarregar shaders, M fita/mascara/ambas,
- *         T debug do trilho, G escavar o trilho, Esc sair.
+ * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
  */
 #include "GLCommon.h"  // GLEW tem de vir antes do GLFW
 #include <GLFW/glfw3.h>
 
 #include "Camera.h"
+#include "Ride.h"
 #include "Input.h"
 #include "Shader.h"
 #include "Terrain.h"
@@ -49,9 +50,11 @@ const float kMaskMaxDist = 8.0f;     // m codificados nos 8 bits (~3 cm por nive
 const float kMaskHalfWidth = 1.0f;   // trilho pintado com ~2 m (fita: 1.5 m)
 const float kMaskFeather = 0.4f;
 
-enum class TrailMode { Ribbon, Mask, Both };
+// A mascara e a tecnica principal (enunciado 3.3: os triangulos do trilho sao
+// os do proprio terreno). A fita e um extra para comparacao.
+enum class TrailMode { Mask, Ribbon, Both };
 const char* modeName(TrailMode m) {
-    return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "fita+mascara";
+    return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
 enum class Shot { None, Default, Top, Ground };
@@ -119,8 +122,9 @@ int main(int argc, char** argv) {
     std::string trailPath = "assets/trails/default.txt";
     std::string shotPath;
     Shot shot = Shot::None;
-    TrailMode mode = TrailMode::Both;
+    TrailMode mode = TrailMode::Mask;
     bool showDebug = false, carve = false;
+    float followAt = -1.0f;  // --follow: < 0 = nao usado
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -128,9 +132,10 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-top" && hasNext) { shot = Shot::Top; shotPath = argv[++i]; }
         else if (a == "--screenshot-ground" && hasNext) { shot = Shot::Ground; shotPath = argv[++i]; }
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
+        else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
-            mode = m == "ribbon" ? TrailMode::Ribbon : m == "mask" ? TrailMode::Mask : TrailMode::Both;
+            mode = m == "ribbon" ? TrailMode::Ribbon : m == "both" ? TrailMode::Both : TrailMode::Mask;
         }
         else if (a == "--debug") showDebug = true;
         else if (a == "--carve") carve = true;
@@ -166,6 +171,13 @@ int main(int argc, char** argv) {
     std::printf("OpenGL %s | GLSL %s | %s\n", glGetString(GL_VERSION),
                 glGetString(GL_SHADING_LANGUAGE_VERSION), glGetString(GL_RENDERER));
 
+    // Bits do depth buffer: determinam a precisao de profundidade (ver NOTAS.md, near/far).
+    GLint depthBits = 0;
+    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_DEPTH, GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE, &depthBits);
+    GLint depthType = 0;
+    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_DEPTH, GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE, &depthType);
+    std::printf("Depth buffer: %d bits %s\n", depthBits, depthType == GL_FLOAT ? "(float)" : "(inteiro normalizado)");
+
     Input::install(window);
     if (shot != Shot::None) glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     glViewport(0, 0, Input::framebufferWidth(), Input::framebufferHeight());
@@ -200,9 +212,20 @@ int main(int argc, char** argv) {
         const float grassTiling = terrain.width() / 25.0f;  // um "azulejo" de relva = 25 m
         const float dirtTiling = terrain.width() / 3.0f;    // terra = 3 m (grao mais fino)
 
-        // Camara inicial: na borda sul, acima do ponto mais alto, a olhar para o centro.
+        // Camara livre inicial (usada pelo --screenshot sem --follow): na borda sul,
+        // acima do ponto mais alto, a olhar para o centro.
         Camera camera(glm::vec3(0.0f, terrain.maxHeight() + 600.0f, terrain.depth() * 0.5f), -90.0f, -18.0f);
         float fogDensity = kFogDensity;
+
+        // Simulacao: arranca na camara do trilho, em modo automatico.
+        Ride ride;
+        if (shot == Shot::None || followAt >= 0.0f) camera.setMode(CameraMode::FollowTrail);
+        if (followAt >= 0.0f) {
+            ride.s = std::min(followAt, trail.length());
+            ride.paused = true;  // imagem fixa nesse ponto
+        }
+        if (shot != Shot::None) ride.paused = true;
+        Input::printHelp();
 
         if (shot == Shot::Top) {
             // Vista aerea: centro da caixa envolvente do trilho, a uma altura em
@@ -241,47 +264,82 @@ int main(int argc, char** argv) {
             float dt = float(now - lastTime);
             lastTime = now;
 
-            // FPS no titulo, atualizado 2x por segundo (atualizar a cada frame seria ilegivel).
+            // ---- Input -> acoes (mapeamento em Input.cpp) ----
+            glfwPollEvents();
+            using Input::Action;
+            if (Input::wasPressed(Action::Quit)) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            if (Input::wasPressed(Action::Help)) Input::printHelp();
+            if (Input::wasPressed(Action::Wireframe)) {
+                wireframe = !wireframe;
+                glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
+            }
+            if (Input::wasPressed(Action::ReloadShaders) && programs.reload()) std::printf("Shaders recarregados.\n");
+            if (Input::wasPressed(Action::TrailRenderMode)) {
+                mode = mode == TrailMode::Mask ? TrailMode::Ribbon
+                     : mode == TrailMode::Ribbon ? TrailMode::Both : TrailMode::Mask;
+                std::printf("Trilho: %s\n", modeName(mode));
+            }
+            if (Input::wasPressed(Action::TrailDebug)) showDebug = !showDebug;
+            if (Input::wasPressed(Action::Carve)) toggleCarve(terrain, trail);
+
+            // Camara: Tab alterna trilho <-> livre. A livre herda posicao e
+            // orientacao (estado partilhado na Camera) -> sem saltos.
+            if (Input::wasPressed(Action::ToggleCamera)) {
+                bool toFree = camera.mode() == CameraMode::FollowTrail;
+                camera.setMode(toFree ? CameraMode::Free : CameraMode::FollowTrail);
+                std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
+            }
+
+            // Simulacao do trilho
+            if (Input::wasPressed(Action::ToggleAutopilot)) ride.toggleDrive();
+            if (Input::wasPressed(Action::SpeedUp)) ride.changeAutoSpeed(+2.0f);
+            if (Input::wasPressed(Action::SpeedDown)) ride.changeAutoSpeed(-2.0f);
+            if (Input::wasPressed(Action::Pause)) ride.paused = !ride.paused;
+            if (Input::wasPressed(Action::Restart)) ride.restart();
+            if (Input::wasPressed(Action::ToggleLoop)) {
+                ride.loop = !ride.loop;
+                std::printf("Loop %s\n", ride.loop ? "ligado" : "desligado");
+            }
+
+            const bool onTrail = camera.mode() == CameraMode::FollowTrail;
+            // W/S so conduzem a bicicleta quando se esta na camara do trilho; na
+            // livre movem a camara (e o Ride continua no modo em que estava).
+            ride.update(dt, onTrail && Input::isDown(Action::Forward), onTrail && Input::isDown(Action::Back),
+                        trail.length());
+
+            glm::vec2 md = Input::consumeMouseDelta();
+            if (shot != Shot::None) md = glm::vec2(0.0f);  // screenshots: imagem determinista
+            if (onTrail) {
+                camera.followTrail(trail, ride.s, dt, md, Input::secondsSinceMouseMoved());
+            } else {
+                float fwd = float(Input::isDown(Action::Forward)) - float(Input::isDown(Action::Back));
+                float right = float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left));
+                float up = float(Input::isDown(Action::Up)) - float(Input::isDown(Action::Down));
+                camera.move(fwd, right, up, dt, Input::isDown(Action::Fast));
+                camera.rotate(md.x, md.y);
+                // Nao deixar a camara livre entrar no terreno.
+                glm::vec3 cp = camera.position();
+                float ground = terrain.heightAt(cp.x, cp.z) + 2.0f;
+                if (cp.y < ground) camera.setPosition(glm::vec3(cp.x, ground, cp.z));
+            }
+
+            // Titulo (2x por segundo; a cada frame seria ilegivel): modo de camara,
+            // auto/manual, velocidade, distancia, altitude, FPS.
             ++frames;
             if (now - fpsTimer >= 0.5) {
-                char title[192];
-                std::snprintf(title, sizeof(title), "BikeTrail | %.0f FPS | %.2f ms | trilho: %s%s%s | (%.0f, %.0f, %.0f)",
-                              frames / (now - fpsTimer), 1000.0 * (now - fpsTimer) / frames, modeName(mode),
-                              terrain.isModified() ? ", escavado" : "", showDebug ? ", debug" : "",
-                              camera.position().x, camera.position().y, camera.position().z);
+                float alt = onTrail ? trail.pointAt(ride.s).y : camera.position().y;
+                char title[256];
+                std::snprintf(title, sizeof(title),
+                              "BikeTrail | camara %s | %s%s%s | %.1f km/h | %.2f / %.2f km | alt %.0f m | %.0f FPS",
+                              Camera::modeName(camera.mode()),
+                              ride.drive == Ride::Drive::Auto ? "auto" : "manual",
+                              ride.paused ? " (pausa)" : ride.finished ? " (fim)" : "", ride.loop ? " loop" : "",
+                              ride.speed * 3.6f, ride.s / 1000.0f, trail.length() / 1000.0f, alt,
+                              frames / (now - fpsTimer));
                 glfwSetWindowTitle(window, title);
                 frames = 0;
                 fpsTimer = now;
             }
-
-            // ---- Input ----
-            glfwPollEvents();
-            if (Input::wasPressed(GLFW_KEY_ESCAPE)) glfwSetWindowShouldClose(window, GLFW_TRUE);
-            if (Input::wasPressed(GLFW_KEY_F)) {
-                wireframe = !wireframe;
-                glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
-            }
-            if (Input::wasPressed(GLFW_KEY_R) && programs.reload()) std::printf("Shaders recarregados.\n");
-            if (Input::wasPressed(GLFW_KEY_M)) {
-                mode = mode == TrailMode::Both ? TrailMode::Ribbon
-                     : mode == TrailMode::Ribbon ? TrailMode::Mask : TrailMode::Both;
-                std::printf("Trilho: %s\n", modeName(mode));
-            }
-            if (Input::wasPressed(GLFW_KEY_T)) showDebug = !showDebug;
-            if (Input::wasPressed(GLFW_KEY_G)) toggleCarve(terrain, trail);
-
-            float fwd = float(Input::isDown(GLFW_KEY_W)) - float(Input::isDown(GLFW_KEY_S));
-            float right = float(Input::isDown(GLFW_KEY_D)) - float(Input::isDown(GLFW_KEY_A));
-            float up = float(Input::isDown(GLFW_KEY_SPACE)) - float(Input::isDown(GLFW_KEY_C));
-            bool fast = Input::isDown(GLFW_KEY_LEFT_SHIFT) || Input::isDown(GLFW_KEY_RIGHT_SHIFT);
-            camera.move(fwd, right, up, dt, fast);
-            glm::vec2 md = Input::consumeMouseDelta();
-            if (shot == Shot::None) camera.rotate(md.x, md.y);
-
-            // Nao deixar a camara entrar no terreno.
-            glm::vec3 cp = camera.position();
-            float ground = terrain.heightAt(cp.x, cp.z) + 2.0f;
-            if (cp.y < ground) camera.setPosition(glm::vec3(cp.x, ground, cp.z));
 
             // ---- Render ----
             int fbW = Input::framebufferWidth(), fbH = Input::framebufferHeight();

@@ -3,22 +3,73 @@
 #include "GLCommon.h"  // GLEW antes do GLFW
 #include <GLFW/glfw3.h>
 
+#include <cstdio>
+#include <cstring>
+
 namespace {
-bool g_down[GLFW_KEY_LAST + 1] = {};
-bool g_pressed[GLFW_KEY_LAST + 1] = {};
+using Input::Action;
+constexpr int kNumActions = int(Action::Count);
+
+// ---------------------------------------------------------------- tabela de teclas
+// Uma acao pode ter ate 2 teclas e/ou um caracter. O '+' e o '-' sao lidos como
+// CARACTERES (glfwSetCharCallback) e nao como teclas: os codigos de tecla do
+// GLFW seguem a posicao no teclado americano, e num teclado portugues o '+'
+// esta noutro sitio. O caracter respeita o layout do sistema (e o teclado numerico).
+struct Binding {
+    Action action;
+    int keys[2];        // GLFW_KEY_* (0 = nenhuma)
+    unsigned ch;        // caracter unicode (0 = nenhum)
+    const char* label;  // como aparece na ajuda
+    const char* help;
+    const char* group;
+};
+
+const Binding kBindings[] = {
+    {Action::ToggleCamera, {GLFW_KEY_TAB, 0}, 0, "Tab", "alternar camara: trilho (1a pessoa) / livre", "Camara"},
+    {Action::ToggleAutopilot, {GLFW_KEY_P, 0}, 0, "P", "piloto automatico: auto / manual", "Trilho"},
+    {Action::SpeedUp, {0, 0}, '+', "+", "auto: mais 2 km/h", "Trilho"},
+    {Action::SpeedDown, {0, 0}, '-', "-", "auto: menos 2 km/h", "Trilho"},
+    {Action::Forward, {GLFW_KEY_W, GLFW_KEY_UP}, 0, "W / Cima", "manual: acelerar | livre: frente", "Trilho"},
+    {Action::Back, {GLFW_KEY_S, GLFW_KEY_DOWN}, 0, "S / Baixo", "manual: travar e marcha-atras | livre: tras", "Trilho"},
+    {Action::Pause, {GLFW_KEY_SPACE, 0}, 0, "Espaco", "pausa", "Trilho"},
+    {Action::Restart, {GLFW_KEY_BACKSPACE, 0}, 0, "Backspace", "voltar ao inicio do trilho", "Trilho"},
+    {Action::ToggleLoop, {GLFW_KEY_L, 0}, 0, "L", "loop: no fim volta ao inicio (senao para)", "Trilho"},
+    {Action::Left, {GLFW_KEY_A, GLFW_KEY_LEFT}, 0, "A / Esq.", "livre: esquerda", "Camara livre"},
+    {Action::Right, {GLFW_KEY_D, GLFW_KEY_RIGHT}, 0, "D / Dir.", "livre: direita", "Camara livre"},
+    {Action::Up, {GLFW_KEY_E, 0}, 0, "E", "livre: subir", "Camara livre"},
+    {Action::Down, {GLFW_KEY_Q, 0}, 0, "Q", "livre: descer", "Camara livre"},
+    {Action::Fast, {GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT}, 0, "Shift", "livre: mais rapido", "Camara livre"},
+    {Action::Wireframe, {GLFW_KEY_F, 0}, 0, "F", "wireframe on/off", "Geral"},
+    {Action::ReloadShaders, {GLFW_KEY_R, 0}, 0, "R", "recarregar shaders", "Geral"},
+    {Action::TrailDebug, {GLFW_KEY_T, 0}, 0, "T", "debug do trilho (pontos de controlo + curvas)", "Geral"},
+    {Action::Help, {GLFW_KEY_H, 0}, 0, "H", "mostrar esta ajuda", "Geral"},
+    {Action::Quit, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "sair", "Geral"},
+    {Action::TrailRenderMode, {GLFW_KEY_M, 0}, 0, "M", "trilho: mascara / fita / ambas", "Extras"},
+    {Action::Carve, {GLFW_KEY_G, 0}, 0, "G", "escavar o trilho no terreno", "Extras"},
+};
+
+bool g_keyDown[GLFW_KEY_LAST + 1] = {};
+bool g_pressed[kNumActions] = {};
 glm::vec2 g_mouseDelta(0.0f);
-double g_lastX = 0.0, g_lastY = 0.0;
+double g_lastX = 0.0, g_lastY = 0.0, g_lastMouseTime = -1e9;
 bool g_firstMouse = true;  // evita um "salto" na primeira leitura do cursor
 int g_fbW = 1, g_fbH = 1;
 
 void keyCallback(GLFWwindow*, int key, int, int action, int) {
     if (key < 0 || key > GLFW_KEY_LAST) return;  // teclas desconhecidas vem como -1
     if (action == GLFW_PRESS) {
-        g_down[key] = true;
-        g_pressed[key] = true;
+        g_keyDown[key] = true;
+        for (const Binding& b : kBindings)
+            if (b.keys[0] == key || b.keys[1] == key) g_pressed[int(b.action)] = true;
     } else if (action == GLFW_RELEASE) {
-        g_down[key] = false;
+        g_keyDown[key] = false;
     }
+}
+
+// Recebe tambem as repeticoes do sistema: manter '+' carregado vai subindo.
+void charCallback(GLFWwindow*, unsigned codepoint) {
+    for (const Binding& b : kBindings)
+        if (b.ch != 0 && b.ch == codepoint) g_pressed[int(b.action)] = true;
 }
 
 void cursorCallback(GLFWwindow*, double x, double y) {
@@ -30,6 +81,7 @@ void cursorCallback(GLFWwindow*, double x, double y) {
     g_mouseDelta += glm::vec2(float(x - g_lastX), float(y - g_lastY));
     g_lastX = x;
     g_lastY = y;
+    g_lastMouseTime = glfwGetTime();
 }
 
 // No Retina o framebuffer tem mais pixeis do que a janela (em "pontos"):
@@ -44,6 +96,7 @@ void framebufferCallback(GLFWwindow*, int w, int h) {
 namespace Input {
 void install(GLFWwindow* window) {
     glfwSetKeyCallback(window, keyCallback);
+    glfwSetCharCallback(window, charCallback);
     glfwSetCursorPosCallback(window, cursorCallback);
     glfwSetFramebufferSizeCallback(window, framebufferCallback);
     glfwGetFramebufferSize(window, &g_fbW, &g_fbH);
@@ -53,18 +106,41 @@ void install(GLFWwindow* window) {
     if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
 }
 
-bool isDown(int key) { return key >= 0 && key <= GLFW_KEY_LAST && g_down[key]; }
+bool isDown(Action a) {
+    for (const Binding& b : kBindings) {
+        if (b.action != a) continue;
+        for (int k : b.keys)
+            if (k > 0 && g_keyDown[k]) return true;
+    }
+    return false;
+}
 
-bool wasPressed(int key) {
-    if (key < 0 || key > GLFW_KEY_LAST || !g_pressed[key]) return false;
-    g_pressed[key] = false;
-    return true;
+bool wasPressed(Action a) {
+    bool p = g_pressed[int(a)];
+    g_pressed[int(a)] = false;
+    return p;
 }
 
 glm::vec2 consumeMouseDelta() {
     glm::vec2 d = g_mouseDelta;
     g_mouseDelta = glm::vec2(0.0f);
     return d;
+}
+
+double secondsSinceMouseMoved() { return glfwGetTime() - g_lastMouseTime; }
+
+void printHelp() {
+    std::printf("\n=== BikeTrail - teclas ===\n");
+    const char* group = "";
+    for (const Binding& b : kBindings) {
+        if (std::strcmp(group, b.group) != 0) {
+            group = b.group;
+            std::printf("[%s]\n", group);
+        }
+        std::printf("  %-11s %s\n", b.label, b.help);
+    }
+    std::printf("  %-11s olhar (no trilho: relativo a direcao; volta ao centro sozinho)\n", "Rato");
+    std::printf("==========================\n\n");
 }
 
 int framebufferWidth() { return g_fbW; }

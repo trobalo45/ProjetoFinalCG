@@ -2,16 +2,20 @@
  * Trail - trilho de BTT sobre o terreno.
  *
  * Pipeline:
- *   ficheiro (x z por linha) -> pontos de controlo com y = heightAt(x,z)
+ *   ficheiro (x z por linha) -> pontos de controlo com y = surfaceHeightAt(x,z)
  *   -> Spline P(t) (interface; por omissao Catmull-Rom centripeta)
  *   -> reamostragem a cada ~1 m de comprimento de arco (tFromDistance)
- *   -> cada amostra "assente" no terreno: y = heightAt(x,z)
+ *   -> cada amostra "assente" no terreno: y = surfaceHeightAt(x,z)
  *   -> fita (ribbon), mascara (TrailMask), estatisticas, debug.
  *
  * Porque reassentar as amostras: a spline so conhece a altura nos pontos de
  * controlo (afastados ate ~900 m); entre eles interpola a direito no ar,
  * atravessando morros e passando por cima de vales. O trilho real segue o
  * chao, por isso a altura de cada amostra vem do terreno, nao da spline.
+ *
+ * Altura usada: Terrain::surfaceHeightAt (a altura EXATA dos triangulos
+ * desenhados), para o trilho, a mascara, a fita e a camara estarem todos
+ * sobre a mesma superficie que se ve no ecra.
  */
 #pragma once
 
@@ -30,8 +34,7 @@ class GLSLProgram;
 struct TrailSample {
     glm::vec3 pos;      // posicao assente no terreno
     glm::vec3 splineT;  // tangente da spline T(t) (para a orientacao lateral da fita)
-    glm::vec3 dir;      // direcao real do trilho assente (inclui o declive)
-    float s;            // distancia 3D percorrida desde o inicio (m)
+    float s;            // distancia 3D percorrida no trilho assente (m)
     float sH;           // distancia horizontal percorrida (m), para o declive
 };
 
@@ -76,9 +79,13 @@ public:
     void renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale) const;
     void printStats() const;
 
-    // Consultas por distancia ao longo do trilho assente (para a camara, Fase 3).
-    float length() const { return stats_.length; }
+    // ---- Consultas para a camara (Fase 3) ----
+    // s = comprimento de arco da spline (m), em [0, length()]. O ponto e
+    // P(t) com t = tFromDistance(s), mas com y = altura exata do terreno:
+    // e o trilho ASSENTE, nao a curva "no ar".
+    float length() const { return spline_ ? spline_->length() : 0.0f; }
     glm::vec3 pointAt(float s) const;
+    // Direcao do trilho assente em s (inclui o declive), por diferenca central.
     glm::vec3 tangentAt(float s) const;
 
     const std::vector<TrailSample>& samples() const { return samples_; }
@@ -93,8 +100,8 @@ private:
     void buildRibbon(const Terrain& terrain);
     void buildDebugGeometry();
     void computeStats();
-    size_t sampleIndexAt(float s, float& frac) const;
 
+    const Terrain* terrain_ = nullptr;  // para pointAt() (y = altura do terreno)
     std::vector<glm::vec3> control_;
     std::unique_ptr<Spline> spline_;
     std::vector<TrailSample> samples_;
