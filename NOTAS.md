@@ -606,8 +606,8 @@ roda_frente  M · T(pivô) · R(eixo_dir, δ) · T(eixo_frente − pivô) · Rz(
 
 **Matriz da bicicleta M** (assente nas duas rodas):
 ```
-P_trás  = P(s, d)                         (trilho assente, com o desvio lateral d da Fase 4)
-P_frente = P(s + L, d + L·v_d/|v|)        (L = 1,2 m; d previsto: a bicicleta aponta para onde se desvia)
+P_trás  = C(s, d)                         (contacto da roda: ver "Contacto das rodas" na Fase 6)
+P_frente = C(s + L, d + L·v_d/|v|)        (L = 1,2 m; d previsto: a bicicleta aponta para onde se desvia)
 f  = normalize(P_frente − P_trás)         (frente, com o pitch do terreno)
 r0 = normalize(f × up),   u0 = r0 × f     (direita horizontal e "cima" perpendicular a f)
 u  = u0·cos φ − r0·sin φ,   r = r0·cos φ + u0·sin φ      (inclinação φ em torno de f; + = esquerda)
@@ -615,8 +615,7 @@ M  = [ f | u | r | P_trás ]               (colunas: X, Y, Z da bicicleta e orig
 ```
 - Inclina-se em torno da **linha de contacto** com o chão (a origem do espaço da bicicleta está no chão), como uma bicicleta real. `u` e `r` continuam ortonormados: `u·r = −cos φ sin φ + sin φ cos φ = 0` (medido: erro < 10⁻⁶).
 - Perto do fim do trilho, `P_frente` usa `Trail::pointAtExtended`, que prolonga o trilho em reta segundo a tangente final (também usado agora pelo alvo da câmara).
-- **Contacto das rodas** (medido no trilho todo a 25 km/h): o ponto mais baixo da roda de trás fica a 0,000 m do terreno; o da frente a 0,000 m (mediana e p99), no máximo 5 mm, nas curvas mais fechadas, onde a corda entre as rodas difere do arco.
-- **Pitch do quadro**: segue o terreno, que é linear por triângulos, por isso a velocidade de pitch muda bruscamente quando uma roda passa uma aresta (aceleração angular p99 de 190 °/s²). É o comportamento de uma bicicleta sem suspensão num chão poligonal; suavizá-lo afastaria as rodas do chão. Na 1.ª pessoa isto **não** passa para a vista (ver abaixo).
+- **Contacto das rodas e pitch**: na Fase 5 o contacto era `P(s, d)` num só ponto, e a velocidade de pitch saltava em cada aresta do terreno. Na Fase 6 passou a ser a média do terreno numa janela; ver "Ajuste: contacto das rodas" na Fase 6.
 
 ### Animação
 | Peça | Fórmula | Verificação (programa de teste) |
@@ -655,6 +654,29 @@ difusa    = albedo · (1 − 0,6·metálico)                (o metal quase não 
 
 ### Opções novas (screenshots)
 `--speed kmh` (velocidade do ciclista; em pausa só serve para a inclinação), `--view first|third`, `--no-bike`. `docs/fase5_primeira_pessoa.jpg` (meio do trilho, 20 km/h), `docs/fase5_terceira_pessoa_curva.jpg` (curva mais apertada, 21 m de raio, a 30 km/h: 17,6° de inclinação), `docs/fase5_pecas_lado.jpg` e `docs/fase5_pecas_34.jpg` (render das peças).
+
+---
+
+## Fase 6: menu, transição, pausa e livery
+
+### Ajuste: contacto das rodas (pitch sem solavancos)
+**Problema** (Fase 5): o terreno desenhado é linear por triângulos (células de 10 m). Não tem degraus, mas a **inclinação** muda de repente em cada aresta. Com a altura de contacto de cada roda lida num único ponto, a **velocidade** de pitch da bicicleta saltava quando uma roda passava uma aresta. Isso via-se como solavancos na 3.ª pessoa.
+
+**Comparação** (programa de teste, trilho todo, 20 km/h, 60 FPS). "Pneu" = distância mínima ao terreno do arco inferior do pneu (25 pontos em ±27°), com sinal:
+
+| Altura de contacto | pitch do quadro, acel. angular p99 / máx. | 3.ª pessoa, p99 / máx. | pneu acima do chão p99 / máx. | pneu dentro do chão p99 / máx. |
+|---|---|---|---|---|
+| 1 ponto (Fase 5) | 190 / 2889 °/s² | 18,7 / 258 °/s² | 0 / 0 mm | 0 / 9 mm |
+| máximo em ±0,18 m, 5 amostras | 197 / 2534 | 18,8 / **366** | **32 / 45 mm** | 0 / 3 mm |
+| "disco a rolar" em ±0,30 m (`max(h + √(r²−u²)) − r`) | 201 / 2233 | 19,4 / 192 | 5 / 12 mm | 0 / 6 mm |
+| **média em ±0,5 m, 11 amostras** (escolhida) | **115 / 418** | **13,7 / 67** | **1 / 21 mm** | **2 / 33 mm** |
+| média em ±1,0 m, 21 amostras | 76 / 220 | 13,6 / 56 | 4 / 44 mm | 6 / 62 mm |
+
+- **O máximo numa janela pequena (a primeira ideia) não resolve**: não há degraus para "saltar", e o máximo de várias retas continua a ter vincos. Pior, numa encosta escolhe sempre o ponto mais acima: com 20% de declive, 0,18 m × 0,2 ≈ 3,6 cm, e a roda ficava a flutuar até 4,5 cm.
+- O **disco a rolar** é a geometria exata de uma roda rígida, mas uma roda de 0,38 m só arredonda um vinco ao longo de poucos cm (r·Δθ). Quase não suaviza.
+- **A média (filtro "caixa") resolve**: a média numa janela de largura w de uma função linear por troços tem **derivada contínua**, porque cada vinco passa a ser uma parábola com largura w. A velocidade de pitch deixa de saltar. Com ±0,5 m, o pico de aceleração angular do quadro cai 7× e o da 3.ª pessoa 4×. O pneu fica a ±2 mm do chão em 99% do tempo, e no máximo 2 cm acima ou 3 cm dentro do chão, nos vincos mais vincados. Isto é da ordem do que um pneu de BTT real se deforma, e a relva esconde-o. Janelas maiores suavizam mais, mas enterram mais o pneu (±1 m: até 6 cm).
+- Custo: 11 amostras × 2 rodas por frame (`pointAtExtended` + `surfaceHeightAt`), desprezável.
+- A inclinação, o guiador e os pedais deram as mesmas medições da Fase 5 (inclinação a 30 km/h: 17,6°; FPS 30/60/144: 17,555/17,547/17,538°). No fim do trilho, a bicicleta faz 0,45° com a tangente final (era 0,00°), porque a janela da roda da frente passa o fim e usa a reta prolongada.
 
 ---
 

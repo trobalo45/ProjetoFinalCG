@@ -2,6 +2,7 @@
 
 #include "Ride.h"
 #include "Shader.h"
+#include "Terrain.h"
 #include "Texture.h"
 #include "Trail.h"
 
@@ -75,6 +76,32 @@ bool Bike::load(const std::string& dir) {
     return true;
 }
 
+// ------------------------------------------------------------------ contacto
+// O terreno desenhado e linear por triangulos (celulas de 10 m): nao tem
+// degraus, mas a inclinacao muda de repente em cada aresta. Com a altura num
+// unico ponto, a VELOCIDADE de pitch da bicicleta saltava quando uma roda
+// passava uma aresta (aceleracao angular ate ~2900 graus/s^2: solavancos na
+// 3a pessoa). A media numa janela (filtro "caixa") de uma funcao linear por
+// trocos tem derivada CONTINUA (cada vincao passa a uma parabola com a largura
+// da janela): a velocidade de pitch deixa de saltar.
+// Medido (NOTAS.md, Fase 6): o MAXIMO numa janela de +-18 cm (a primeira ideia)
+// nao resolvia (o maximo de retas continua a ter vincos) e numa encosta
+// levantava a roda ate 4.5 cm (escolhe o ponto mais acima); a media em
+// +-0.5 m reduz o pico 7x com o pneu a +-2 mm do chao (p99).
+glm::vec3 Bike::wheelContact(const Trail& trail, float x, float lateral) const {
+    const Terrain* terrain = trail.terrain();
+    glm::vec3 p = trail.pointAtExtended(x, lateral);
+    if (!terrain || contactSamples < 2) return p;
+    float sum = 0.0f;
+    for (int i = 0; i < contactSamples; ++i) {
+        float u = -contactHalfWindow + 2.0f * contactHalfWindow * float(i) / float(contactSamples - 1);
+        glm::vec3 q = trail.pointAtExtended(x + u, lateral);
+        sum += terrain->surfaceHeightAt(q.x, q.z);
+    }
+    p.y = sum / float(contactSamples);
+    return p;
+}
+
 // ------------------------------------------------------------------ animacao
 void Bike::update(const Trail& trail, const Ride& ride, float dt) {
     const glm::vec3 worldUp(0, 1, 0);
@@ -87,8 +114,8 @@ void Bike::update(const Trail& trail, const Ride& ride, float dt) {
     // onde se esta a desviar (o mesmo criterio do alvo da camara).
     float aheadLat = ride.lateral;
     if (v > 0.5f) aheadLat += std::clamp(ride.latVel / v, -0.3f, 0.3f) * rig_.wheelbase;
-    glm::vec3 rear = trail.pointAt(s, ride.lateral);
-    glm::vec3 front = trail.pointAtExtended(s + rig_.wheelbase, aheadLat);
+    glm::vec3 rear = wheelContact(trail, s, ride.lateral);
+    glm::vec3 front = wheelContact(trail, s + rig_.wheelbase, aheadLat);
     glm::vec3 f = front - rear;  // inclui o pitch do terreno
     f = glm::length(f) > 1e-4f ? glm::normalize(f) : glm::vec3(1, 0, 0);
     glm::vec3 r0 = glm::normalize(glm::cross(f, worldUp));  // direita, horizontal

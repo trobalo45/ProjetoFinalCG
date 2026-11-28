@@ -72,8 +72,17 @@ public:
     float steerTau = 0.2f;   // s, suavizacao do guiador
     float leanTau = 0.3f;    // s, suavizacao da inclinacao
     float curvatureWindow = 3.0f;  // m, meia janela da curvatura do trilho
+    // Contacto das rodas (Fase 6): altura = MEDIA do terreno em contactSamples
+    // pontos ao longo do trilho, em [-contactHalfWindow, +contactHalfWindow]
+    // a volta do ponto de contacto (filtro "caixa"). Ver wheelContact e NOTAS.md.
+    float contactHalfWindow = 0.5f;  // m
+    int contactSamples = 11;
 
 private:
+    // Ponto de contacto de uma roda a distancia x do trilho (desvio 'lateral'),
+    // com a altura media do terreno na janela (ver contactHalfWindow).
+    glm::vec3 wheelContact(const Trail& trail, float x, float lateral) const;
+
     BikeRig rig_;
     std::unique_ptr<ObjMesh> parts_[NumParts];
     GLuint texColor_ = 0, texRough_ = 0, texMetal_ = 0;

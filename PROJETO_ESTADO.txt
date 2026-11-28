@@ -193,6 +193,10 @@ BikeTrail/
   guiador atan(L·κ), inclinação atan(v²κ/g) (±35°). 1.ª pessoa: olhos na
   bicicleta, FOV 70°, vista inclina 50% da bicicleta. 3.ª pessoa nova
   (V). N esconde a bicicleta e volta à câmara exata do enunciado (3.1).
+  Contacto de cada roda (Fase 6) = MÉDIA do terreno em ±0,5 m ao longo
+  do trilho (11 amostras): o pitch deixa de dar solavancos nas arestas
+  dos triângulos (pico 7x menor) e o pneu fica a ±2 mm do chão (p99).
+  O máximo numa janela pequena (a 1.ª ideia) foi medido e piorava.
   CRÉDITO OBRIGATÓRIO (CC BY): "MTB Mongoose Tyax" de Saushkin, Sketchfab,
   CC BY 4.0 — tem de ir para o README.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
@@ -357,3 +361,5 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              na bicicleta e 3.ª pessoa nova (V); N esconde a bicicleta.
              Fase da pedalada passou da Camera para o Ride. *.fbx no
              .gitignore. Blender 5.3 instalado (Homebrew).
+28 nov 2026  Fase 6, ajuste da Fase 5: contacto das rodas pela média do
+             terreno em ±0,5 m (comparadas 5 variantes, ver NOTAS.md).
