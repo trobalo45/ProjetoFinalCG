@@ -60,7 +60,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
   Shaders: #version 410 core. Sem compute shaders nem funções de GL ≥ 4.2.
 - Compilar e correr:   make run
 - Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits)
-- Screenshots:         make screenshots   (gera as imagens em docs/)
+- Screenshots:         make screenshots   (gera as imagens em docs/, JPG q90)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
                        --debug, --carve, --no-sky, --lateral <m>,
                        --screenshot[-top|-ground] f.png
@@ -106,7 +106,8 @@ BikeTrail/
                           CC0), 6 faces JPG 1024², geradas a partir do HDRI
   tools/                  gen_heightmap.py, gen_trail.py, hdri_to_cubemap.py
                           (HDRI .hdr → 6 faces do cubemap)
-  docs/                   screenshots de cada fase (enunciado.pdf: pendente)
+  docs/                   screenshots de cada fase em JPG (enunciado.pdf:
+                          pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
   NOTAS.md                decisões técnicas detalhadas, para o relatório
   PROJETO_ESTADO.txt      este ficheiro
@@ -306,3 +307,7 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              distância ao eixo (|d| pela curva), ressalto e perda de 30%
              de velocidade, "COLISÃO!" no título, bordas no debug (T),
              opção --lateral.
+28 nov 2026  Fase 4 concluída: screenshots da Fase 4 (com/sem skybox, debug
+             com as bordas), screenshots passam a JPG (q90) e os PNG antigos
+             de docs/ foram convertidos; checklist do enunciado com a
+             secção 4 coberta. Push para o GitHub.

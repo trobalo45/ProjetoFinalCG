@@ -10,6 +10,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
+#include <cctype>
 #include <cstdio>
 
 GLuint Texture::loadTexture(const std::string& fName) {
@@ -80,7 +81,12 @@ bool Texture::saveScreenshot(const std::string& fName, int w, int h) {
     std::vector<unsigned char> px((size_t)w * h * 3);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);  // linhas RGB sem padding
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-    // O OpenGL tem a origem no canto inferior esquerdo; o PNG no superior.
+    // O OpenGL tem a origem no canto inferior esquerdo; as imagens no superior.
     stbi_flip_vertically_on_write(1);
+    // .jpg/.jpeg -> JPG de qualidade 90 (~10x mais pequeno, para nao encher o
+    // repositorio); qualquer outra extensao -> PNG (sem perdas).
+    std::string ext = fName.size() >= 4 ? fName.substr(fName.find_last_of('.') + 1) : "";
+    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    if (ext == "jpg" || ext == "jpeg") return stbi_write_jpg(fName.c_str(), w, h, 3, px.data(), 90) != 0;
     return stbi_write_png(fName.c_str(), w, h, 3, px.data(), w * 3) != 0;
 }

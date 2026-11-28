@@ -30,6 +30,7 @@ public:
     static bool loadGray(const std::string& fName, int& w, int& h,
                          std::vector<float>& out, int& bitsPerChannel);
 
-    // Le o framebuffer atual (glReadPixels) e grava em PNG. Util para o relatorio.
+    // Le o framebuffer atual (glReadPixels) e grava em PNG, ou em JPG (qualidade 90)
+    // se o nome acabar em .jpg/.jpeg. Util para o relatorio.
     static bool saveScreenshot(const std::string& fName, int w, int h);
 };

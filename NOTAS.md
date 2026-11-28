@@ -236,7 +236,7 @@ y(vértice) = surfaceHeightAt(x, z) + 0,05 m
 | Bordas | recortadas (escurecidas no shader) | suaves e irregulares (smoothstep + ruído) |
 | Mudar largura | reconstruir a malha | um uniform |
 
-A tecla **M** (extra) alterna máscara → fita → ambas. Combinadas, a máscara faz de "terra gasta" à volta e a fita de piso do trilho. Ver `docs/fase2_chao.png` (máscara), `docs/fase2_chao_fita.png` e `docs/fase2_chao_ambas.png`.
+A tecla **M** (extra) alterna máscara → fita → ambas. Combinadas, a máscara faz de "terra gasta" à volta e a fita de piso do trilho. Ver `docs/fase2_chao.jpg` (máscara), `docs/fase2_chao_fita.jpg` e `docs/fase2_chao_ambas.jpg`.
 
 ### Extra: escavar o trilho (tecla G)
 > **Extra, não é requisito.**
@@ -379,12 +379,14 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 | Rato | olhar (no trilho: relativo à direção, volta ao centro sozinho) |
 | F / R / T / H / Esc | wireframe / recarregar shaders / debug do trilho / ajuda / sair |
 | M / G | extras: máscara → fita → ambas / escavar |
+| K / B (Fase 4) | skybox on/off / camera bobbing on/off |
+| A / D (Fase 4) | manual, câmara do trilho: desviar para a esquerda / direita (na câmara livre continuam a mover a câmara) |
 
 **Título da janela** (2×/s): `camara trilho (1a pessoa) | auto | 20.0 km/h | 1.23 / 7.14 km | alt 312 m | 60 FPS`, ou seja, modo de câmara, auto/manual (+ pausa/fim/loop), velocidade, distância percorrida / total, altitude do trilho (ou da câmara, no modo livre) e FPS.
 
 ### Screenshots (`make screenshots`)
 `--follow <m>` põe a câmara do trilho em `s = m`, parada. Com `--screenshot f.png`, grava e sai.
-- `docs/fase3_inicio.png` (0 m), `docs/fase3_meio.png` (3572 m = L/2), `docs/fase3_curva.png` (3670 m, antes da curva mais apertada do trilho: 89° em 60 m, encontrada medindo a variação de rumo ao longo da spline).
+- `docs/fase3_inicio.jpg` (0 m), `docs/fase3_meio.jpg` (3572 m = L/2), `docs/fase3_curva.jpg` (3670 m, antes da curva mais apertada do trilho: 89° em 60 m, encontrada medindo a variação de rumo ao longo da spline).
 
 ---
 
@@ -511,7 +513,7 @@ se |d| > w/2:   d   = sinal(d)·w/2            (não sai do trilho)
 ```
 O tempo de recuperação existe porque, sem ele, com D mantido o ressalto era anulado logo e batia-se a cada ~0,15 s: 7 colisões em 3 s, de 41 a 2,7 km/h. Com recuperação são 4 colisões em 3 s, separadas ~0,6 s (41 → 27 → 19 → 13 → 9 km/h). Continua a penalizar quem força a borda, mas sente-se como uma série de toques e não como uma vibração.
 
-**Distância ao eixo: pela curva, não pela máscara.** Por construção, o ciclista está em `P(s) + B·d`, com `B` perpendicular à tangente em `s`. Logo, a distância ao eixo é `|d|`, desde que `|d|` seja menor do que o raio de curvatura (a curva mais apertada tem ~38 m de raio, contra 1 m de meia largura). É exata, tem sinal (diz de que lado se bateu, o que é preciso para o ressalto) e custa O(1). Comparou-se com a alternativa, ler o campo de distâncias da `TrailMask` no CPU (`glGetTexImage` da textura 8192² e a mesma bilinear da GPU), em 3000 pontos aleatórios com `d ∈ [−1,5; 1,5]` m. Referência: distância exata (força bruta) à polilinha do trilho assente.
+**Distância ao eixo: pela curva, não pela máscara.** Por construção, o ciclista está em `P(s) + B·d`, com `B` perpendicular à tangente em `s`. Logo, a distância ao eixo é `|d|`, desde que `|d|` seja menor do que o raio de curvatura (a curva mais apertada tem ~21 m de raio, em `s` ≈ 3726 m, contra 1 m de meia largura). É exata, tem sinal (diz de que lado se bateu, o que é preciso para o ressalto) e custa O(1). Comparou-se com a alternativa, ler o campo de distâncias da `TrailMask` no CPU (`glGetTexImage` da textura 8192² e a mesma bilinear da GPU), em 3000 pontos aleatórios com `d ∈ [−1,5; 1,5]` m. Referência: distância exata (força bruta) à polilinha do trilho assente.
 
 | | mediana | p99 | máximo | dentro/fora errado (borda a 1 m) |
 |---|---|---|---|---|
@@ -534,6 +536,12 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 - Opção `--lateral m` (screenshots): põe o ciclista desviado `m` metros.
 - Testado com um programa de teste ligado aos objetos da aplicação (fora do repositório): os números desta secção vêm daí.
 
+### Screenshots da Fase 4 e formato JPG
+`make screenshots` gera agora **JPG de qualidade 90** (`Texture::saveScreenshot` escolhe o formato pela extensão: `.jpg`/`.jpeg` → `stbi_write_jpg`, outra → PNG). Um screenshot de 2560×1600 passa de 4–7 MB (PNG) para 0,3–0,9 MB. Os PNG das Fases 1–3 foram convertidos para JPG (Pillow, qualidade 90) sem os regenerar, para continuarem a mostrar o aspeto de cada fase. `docs/` passou de ~44 MB para ~7 MB (os PNG antigos continuam no histórico do git).
+- `docs/fase4_skybox.jpg` / `docs/fase4_sem_skybox.jpg`: câmara do trilho a meio (3572 m), com e sem skybox.
+- `docs/fase4_skybox_livre.jpg` / `docs/fase4_sem_skybox_livre.jpg`: câmara livre inicial; o bordo do mapa desvanece para o céu.
+- `docs/fase4_debug_bordas.jpg`: câmara do trilho em 3640 m com o ciclista desviado +0,6 m (`--lateral 0.6`) e debug: bordas a ciano, eixo assente a vermelho, P(t) a amarelo.
+
 ---
 
 ## Checklist do enunciado
@@ -551,8 +559,8 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 ### 3.1 Câmara que segue o trilho
 | Requisito | Onde | Como se demonstra |
 |---|---|---|
-| `pos = P(t) + up·h` | `Camera::followTrail` + `Trail::pointAt` (P assente, h = 1,7 m) | `make run` (arranca no trilho); `docs/fase3_*.png` |
-| `target = P(t + Δt)` | `Camera::followTrail` (`lookAhead` = 8 m, prolongado no fim) | idem; a câmara antecipa as curvas (`fase3_curva.png`) |
+| `pos = P(t) + up·h` | `Camera::followTrail` + `Trail::pointAt` (P assente, h = 1,7 m) | `make run` (arranca no trilho); `docs/fase3_*.jpg` |
+| `target = P(t + Δt)` | `Camera::followTrail` (`lookAhead` = 8 m, prolongado no fim) | idem; a câmara antecipa as curvas (`fase3_curva.jpg`) |
 | `lookAt(pos, target, up)` | `Camera::view` (`glm::lookAt`) | idem |
 | velocidade uniforme | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`) | título: distância cresce 5,56 m/s a 20 km/h |
 | suavização independente dos FPS | `Camera::followTrail` (`1 − exp(−dt/τ)`) | medições na secção "Suavização" |
@@ -560,7 +568,7 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 ### 3.2 Terreno a partir de heightmap
 | Requisito | Onde | Como se demonstra |
 |---|---|---|
-| heightmap → malha (PNG 8/16 bits) | `Texture::loadGray`, `Terrain::load` | `make run` / `docs/fase1_terreno.png`; F = wireframe |
+| heightmap → malha (PNG 8/16 bits) | `Texture::loadGray`, `Terrain::load` | `make run` / `docs/fase1_terreno.jpg`; F = wireframe |
 | escala configurável (m/px, desnível) | `TerrainConfig` | NOTAS, "Escala e coordenadas" |
 | index buffer | `Terrain::load` (2 triângulos por célula) | F |
 | normais | `Terrain::computeNormals` (diferenças centrais) | iluminação Phong (`shaders/terrain.frag`) |
@@ -574,8 +582,15 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 | tangente `T(t) = P'(t)` | `Spline::T` | (usada na orientação; `Trail::tangentAt` para a câmara) |
 | pontos de controlo de ficheiro | `Trail::load` (`assets/trails/default.txt`) | editar o ficheiro e reiniciar |
 | trilho sobre o relevo | `Trail::drape` (y = `surfaceHeightAt`) | T: curva vermelha (assente) vs amarela (no ar) |
-| **triângulos do trilho identificados no heightmap** | **`TrailMask::build` + `shaders/terrain.frag` (máscara)** | modo por omissão; `docs/fase2_chao.png`, `docs/fase3_*.png` |
+| **triângulos do trilho identificados no heightmap** | **`TrailMask::build` + `shaders/terrain.frag` (máscara)** | modo por omissão; `docs/fase2_chao.jpg`, `docs/fase3_*.jpg` |
 | integração do código do professor | `Spline` (interface) + `makeSpline` | ver "Curva: interface `Spline`" (pendente: falta o `interpolationspline3D.zip`) |
+
+### Secção 4: extras sugeridos (os três cobertos na Fase 4)
+| Extra | Onde | Como se demonstra |
+|---|---|---|
+| **Skybox (cubemap)** | `src/Skybox.{h,cpp}`, `shaders/skybox.{vert,frag}` (Cookbook: `ingredients/skybox`, cap. 5 `scenereflectcube`); cubemap CC0 em `assets/skybox/` (`tools/hdri_to_cubemap.py`); nevoeiro com a cor do horizonte em `terrain.frag`/`trail.frag` | **K** liga/desliga; `docs/fase4_skybox.jpg` vs `docs/fase4_sem_skybox.jpg`; `docs/fase4_skybox_livre.jpg` (o bordo do mapa funde-se com o céu) |
+| **Camera bobbing** (seno na altura) | `Camera::followTrail` (`bob*`): `y += A·sin(φ)`, φ pela distância percorrida, lateral a `φ/2` | **B** liga/desliga, na câmara do trilho a andar; muda com `+`/`-`; extingue-se na pausa (Espaço). Medições em "Extra 2" |
+| **Deteção de colisões** (não sair do trilho) | `Ride::update` (desvio `d`, `|d| > w/2` → colisão), `Trail::pointAt(s, d)`, `Camera::followTrail` | **P** (manual) + **W** + **A/D** até à borda: "COLISÃO!" no título, −30%; **T** mostra as bordas; `docs/fase4_debug_bordas.jpg` |
 
 ## Extras já feitos
 | Extra | Onde | Tecla / opção |
@@ -583,7 +598,8 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 | Fita (ribbon) com polygon offset e altura exata | `Trail::buildRibbon`, `shaders/trail.frag` | M, `--mode ribbon|both` |
 | Alternar técnica do trilho | `main.cpp` (`TrailMode`) | M |
 | Escavar o trilho no terreno | `Trail::carvedHeights`, `Terrain::setHeights` | G, `--carve` |
-| Nevoeiro exponencial² | `terrain.frag`, `trail.frag` (`uFogDensity`) | sempre ligado |
+| Nevoeiro exponencial² (desde a Fase 4: cor do horizonte da skybox + desvanecimento no bordo do mapa) | `terrain.frag`, `trail.frag` (`uFogDensity`, `fogColor()`, `uEdgeFade`) | sempre ligado |
+| Skybox / bobbing / colisões (secção 4 do enunciado) | ver a tabela "Secção 4" acima | K / B / A-D em manual |
 | MSAA 4× | `main.cpp` (`GLFW_SAMPLES`) | sempre ligado |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
 | (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |

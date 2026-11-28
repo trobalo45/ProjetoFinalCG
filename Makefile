@@ -42,17 +42,24 @@ heightmap:
 trail:
 	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png -o assets/trails/default.txt
 
-# Screenshots para o relatorio (docs/). Trilho desenhado com a mascara (modo por omissao).
+# Screenshots para o relatorio (docs/), em JPG (qualidade 90). Trilho desenhado com a mascara.
 #   fase3_*: camara do trilho; 3572 m = meio, 3670 m = antes da curva mais apertada (89 graus em 60 m)
+#   fase4_*: com/sem skybox (trilho e camara livre); debug com as bordas do trilho (ciclista a +0.6 m)
+#   Nota: regenerar as fases 1-3 agora inclui a skybox (os JPG em docs/ sao os originais de cada fase).
 screenshots: $(TARGET)
-	./$(TARGET) --screenshot docs/fase1_terreno.png
-	./$(TARGET) --screenshot-top docs/fase2_aereo.png --debug
-	./$(TARGET) --screenshot-ground docs/fase2_chao.png
-	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.png --mode ribbon
-	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.png --mode both
-	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.png
-	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.png
-	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.png
+	./$(TARGET) --screenshot docs/fase1_terreno.jpg
+	./$(TARGET) --screenshot-top docs/fase2_aereo.jpg --debug
+	./$(TARGET) --screenshot-ground docs/fase2_chao.jpg
+	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.jpg --mode ribbon
+	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.jpg --mode both
+	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.jpg
+	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.jpg
+	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.jpg
+	./$(TARGET) --follow 3572 --screenshot docs/fase4_skybox.jpg
+	./$(TARGET) --follow 3572 --no-sky --screenshot docs/fase4_sem_skybox.jpg
+	./$(TARGET) --screenshot docs/fase4_skybox_livre.jpg
+	./$(TARGET) --screenshot docs/fase4_sem_skybox_livre.jpg --no-sky
+	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg
 
 clean:
 	rm -rf build $(TARGET)
