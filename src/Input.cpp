@@ -46,6 +46,7 @@ const Binding kBindings[] = {
     {Action::Quit, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "sair", "Geral"},
     {Action::TrailRenderMode, {GLFW_KEY_M, 0}, 0, "M", "trilho: mascara / fita / ambas", "Extras"},
     {Action::Carve, {GLFW_KEY_G, 0}, 0, "G", "escavar o trilho no terreno", "Extras"},
+    {Action::ToggleSkybox, {GLFW_KEY_K, 0}, 0, "K", "skybox on/off (off = fundo liso)", "Extras"},
 };
 
 bool g_keyDown[GLFW_KEY_LAST + 1] = {};

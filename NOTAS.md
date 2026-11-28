@@ -36,7 +36,7 @@ Base: `ingredients/` do repositório *OpenGL 4 Shading Language Cookbook, 3rd Ed
 | `trianglemesh.{h,cpp}`, `drawable.h` | `TriangleMesh.{h,cpp}`, `Drawable.h` | GLEW; membros inicializados; classe não copiável |
 | `stb/stb_image.h`, `stb/stb_image_write.h` | `src/stb/` | sem alterações (domínio público) |
 
-`skybox` e `objmesh` ainda não foram copiados: só entram quando forem precisos.
+`skybox` entrou na Fase 4 (ver "Extra 1: skybox"); `objmesh` ainda não foi copiado (só entra com a bicicleta).
 
 ### Heightmap
 - **Formato**: PNG em tons de cinzento, **16 bits** (65 536 níveis), 1025x1025 (= 2¹⁰+1 → 1024x1024 quadrados). Branco = pico, preto = vale.
@@ -385,6 +385,81 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 ### Screenshots (`make screenshots`)
 `--follow <m>` põe a câmara do trilho em `s = m`, parada. Com `--screenshot f.png`, grava e sai.
 - `docs/fase3_inicio.png` (0 m), `docs/fase3_meio.png` (3572 m = L/2), `docs/fase3_curva.png` (3670 m, antes da curva mais apertada do trilho: 89° em 60 m, encontrada medindo a variação de rumo ao longo da spline).
+
+---
+
+## Fase 4: extras do enunciado (secção 4)
+
+### Extra 1: skybox (cubemap), tecla K
+
+**Ficheiros**: `src/Skybox.{h,cpp}`, `shaders/skybox.{vert,frag}`, `tools/hdri_to_cubemap.py`, `assets/skybox/drakensberg_{posx,negx,posy,negy,posz,negz}.jpg`; nevoeiro em `shaders/terrain.frag` e `shaders/trail.frag`.
+
+**Receita do Cookbook** (3.ª ed.): `ingredients/skybox.{h,cpp}` (cubo de 24 vértices como `TriangleMesh`), `Texture::loadCubeMap` de `ingredients/texture.cpp` (6 faces `_posx … _negz`) e os shaders do capítulo 5, `scenereflectcube` (`skybox.vert.glsl`/`skybox.frag.glsl` e o ramo `DrawSkyBox` de `cubemap_reflect_41.vs/.fs`). Os ficheiros adaptados mantêm a licença MIT no topo. Alterações:
+
+| Original | Adaptado | Alterações |
+|---|---|---|
+| `skybox.{h,cpp}` | `Skybox.{h,cpp}` | GLEW; cubo de lado 2; o `loadCubeMap` passou para `Skybox::load` |
+| `texture.cpp` (`loadCubeMap`) | `Skybox::load` | `glTexImage2D` por face (o `glTexStorage2D` é do GL 4.2); mipmaps + `GL_LINEAR_MIPMAP_LINEAR` (o nevoeiro lê um mip pequeno) |
+| `skybox.vert.glsl` (`#version 430`) | `shaders/skybox.vert` (`410 core`) | view sem translação, `gl_Position = pos.xyww` |
+| `skybox.frag.glsl` | `shaders/skybox.frag` | sem `layout(binding)` (é do 4.2); sem `pow(1/2.2)` porque as faces já estão em sRGB; faixa do horizonte com a cor do nevoeiro |
+
+**Desenho** (`main.cpp`, depois do terreno e da fita):
+```
+uViewRot    = mat4(mat3(view))           → só a rotação: o cubo acompanha a câmara, nunca se chega "à parede"
+gl_Position = (P · uViewRot · pos).xyww  → depois da divisão, z/w = w/w = 1: profundidade máxima
+glDepthFunc(GL_LEQUAL)                   → passa onde o depth buffer ainda tem 1.0 (o clear), ou seja, onde não há terreno
+glDisable(GL_CULL_FACE)                  → o cubo é visto por dentro
+```
+- Desenha-se **depois** do terreno: os píxeis tapados pelo terreno são rejeitados pelo *early-z* sem correr o fragment shader. Com `GL_LESS` (o habitual) o céu não passaria, porque 1.0 < 1.0 é falso.
+- O vértice do cubo é a própria direção de amostragem (`vDir = aPos`); a GPU escolhe a face pelo maior componente de `vDir`.
+- `glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS)` (GL 3.2): a filtragem atravessa as arestas entre faces. Sem isto, os mips pequenos usados pelo nevoeiro teriam costuras nas arestas do cubo.
+- O far plane (20 km) não corta a skybox: com `z = w` ela está sempre exatamente no far plane.
+
+**Cubemap**: HDRI **"Drakensberg Solitary Mountain"** do Poly Haven (fotografia de Dimitrios Savva, processamento de Jarod Guest), licença **CC0** (domínio público, sem atribuição obrigatória). Origem: https://polyhaven.com/a/drakensberg_solitary_mountain (ficheiro de 4K, `drakensberg_solitary_mountain_4k.hdr`). Tem uma muralha de montanhas (a escarpa do Drakensberg) em metade do horizonte e uma planície com neblina e nuvens na outra. Foi escolhido entre ~12 HDRIs CC0 com montanhas porque:
+- não tem objetos próximos acima do horizonte (o "Pizzo Pernice", com melhor neblina, tem um mastro com bandeira a 20° de altura);
+- tem **neblina no horizonte** (o "Kiara 5 Noon" tem montanhas mais próximas mas um azul escuro até ao horizonte, impossível de igualar com nevoeiro);
+- o sol está a **33,5° de elevação**, quase igual ao sol da aplicação (`kSunDir`, 33°): a luz do terreno condiz com o céu.
+
+**Conversão** (`tools/hdri_to_cubemap.py`, só numpy + Pillow):
+1. Lê o `.hdr` (formato Radiance RGBE com RLE por canal): `cor = (R,G,B) · 2^(E−136)`.
+2. Encontra o sol (centroide dos 0,005% de píxeis mais brilhantes) e roda o panorama em azimute para o pôr em **225° (sudoeste)**, a direção de `kSunDir`. Verificado na aplicação: com a câmara a yaw 135° (sudoeste) e pitch 25°, o sol aparece centrado a ~34° de elevação.
+3. Sobe o horizonte **1,5°** (`el' = el − 1,5°·(1 − |el|/90°)`, zero no zénite), porque a foto foi tirada num cume e a base das montanhas está ligeiramente abaixo do horizonte geométrico.
+4. **Abaixo do horizonte repete a linha do horizonte**: o chão da fotografia nunca se vê (fica atrás do terreno ou é substituído pelo nevoeiro) e, se lá ficasse, "sujaria" os mips usados como cor do nevoeiro.
+5. Tone mapping (Reinhard estendido na luminância, branco = 6) + gama sRGB → 8 bits.
+6. Para cada texel de cada face calcula a direção 3D segundo a tabela de cubemaps do OpenGL (ex.: `+X → (1, −t, −s)`, `+Z → (s, −t, 1)`, com `s, t ∈ [−1,1]` e a linha 0 da imagem em `t = −1`, porque as faces são enviadas sem flip) e amostra o panorama: `u = (azimute + offset)/360°`, `v = 0,5 − elevação/180°`, com interpolação bilinear.
+
+Resultado: 6 JPG de 1024² (qualidade 90), ~400 KB no total. A 1024², uma face cobre 90°, ou seja, ~11 texels/grau, a mesma densidade do HDRI de 4K (4096/360). Comando:
+```
+tools/.venv/bin/python tools/hdri_to_cubemap.py drakensberg_solitary_mountain_4k.hdr assets/skybox/drakensberg \
+    --size 1024 --sun-azimuth 225 --horizon-shift 1.5
+```
+O `.hdr` original (25 MB) não vai para o git (`*.hdr` está no `.gitignore`).
+
+**Integração com o nevoeiro (sem linha no horizonte)**: o problema é que o terreno distante fica com a cor do nevoeiro, e o céu logo acima dele tem a cor da skybox. Se as duas forem diferentes, vê-se uma linha. Mediu-se a cor da skybox a 2–3° de elevação: varia entre **(0,74, 0,78, 0,82)** do lado da neblina e **(0,50, 0,52, 0,59)** à frente da escarpa. Por isso, **uma cor de nevoeiro única não pode condizer com o horizonte todo**. Solução em três partes:
+
+1. **A cor do nevoeiro vem da própria skybox, na direção do fragmento** (`fogColor()` em `terrain.frag`/`trail.frag`, igual a `skyFogColor()` em `skybox.frag`):
+   ```
+   h        = normalize(dir.x, 0, dir.z)                         (azimute do fragmento visto da câmara)
+   fogColor = textureLod(cubemap, normalize(h + (0, 0.02, 0)), 6)  (~1° acima do horizonte, mip 6)
+   cor      = mix(cor_phong, fogColor, f),   f = 1 − e^(−(d·densidade)²)
+   ```
+   O mip 6 tem 16×16 texels por face (~6° por texel): é uma versão desfocada do horizonte, sem pormenores das montanhas. Cada fragmento de terreno distante fica com a cor do céu que está **atrás dele**.
+2. **No `skybox.frag`, a faixa do horizonte passa gradualmente para essa mesma cor**:
+   ```
+   t   = smoothstep(0, 0.05, dir.y)          (dir.y = sin(elevação); 0.05 ≈ 2,9°)
+   céu = mix(fogColor(dir), skybox(dir), t)
+   ```
+   Abaixo do horizonte (só se vê para lá do bordo do mapa) o céu é 100% nevoeiro; acima de ~2,9° é 100% skybox. Como a função é a mesma, onde o terreno está totalmente enevoado ele tem **exatamente** a cor do céu ao lado. A base das montanhas da foto também fica enevoada, o que imita a perspetiva aérea.
+3. **Bordo do mapa**: a 10 km o nevoeiro exp² só vai em 40%, e da câmara livre o fim do heightmap via-se como uma linha verde contra o céu. Aumentar a densidade o suficiente enevoaria também as colinas a 2–4 km. Em vez disso, nos últimos 1,5 km antes do bordo o terreno desvanece para o nevoeiro:
+   ```
+   d_bordo = min(x − minX, maxX − x, z − minZ, maxZ − z)
+   f       = max(f, 1 − smoothstep(0, 1500 m, d_bordo))
+   ```
+   Assim o fim do terreno funde-se com o céu (ver `docs/fase4_skybox_livre.jpg`). Também se aplica sem skybox. Está desligado na vista aérea (`--screenshot-top`, sem nevoeiro).
+
+- **Sem skybox (K)**: o nevoeiro e o fundo voltam à cor lisa das Fases 1–3 (`kSkyColor`), para se poder comparar com o "antes".
+- **Unidade de textura**: o cubemap fica sempre na unidade 3, e `uSkyTex = 3` é definido mesmo com a skybox desligada. No macOS, um `samplerCube` e um `sampler2D` na mesma unidade (a 0, por omissão) fazem o draw falhar com `GL_INVALID_OPERATION`.
+- Opção `--no-sky` (como a tecla K) para os screenshots.
 
 ---
 

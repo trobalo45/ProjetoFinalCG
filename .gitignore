@@ -29,3 +29,10 @@ __pycache__/
 *.tif
 *.tiff
 *.zip
+
+# --- Enunciado (nao vai para o GitHub) ---
+docs/enunciado.pdf
+
+# --- HDRIs originais (so o cubemap convertido vai para o git) ---
+*.hdr
+*.exr

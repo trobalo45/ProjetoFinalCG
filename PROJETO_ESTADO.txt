@@ -62,7 +62,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits)
 - Screenshots:         make screenshots   (gera as imagens em docs/)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
-                       --debug, --carve, --screenshot[-top|-ground] f.png
+                       --debug, --carve, --no-sky, --screenshot[-top|-ground] f.png
 - Ferramentas Python (tools/): criar o venv com
     python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements.txt
   depois: make heightmap (gera o terreno) e make trail (gera o trilho).
@@ -88,18 +88,23 @@ BikeTrail/
                           estatísticas, debug, fita (extra), escavar (extra)
   src/TrailMask.{h,cpp}   máscara do trilho (técnica principal)
   src/Input.{h,cpp}       tabela única tecla → ação + ajuda (H)
+  src/Skybox.{h,cpp}      skybox: cubo + cubemap (adaptado do Cookbook, Fase 4)
   src/ (Cookbook)         adaptados de ingredients/: Shader.{h,cpp} (classe
                           GLSLProgram), Texture.{h,cpp}, TriangleMesh.{h,cpp},
                           Drawable.h, GLCommon.h (era cookbookogl.h), e
                           src/stb/ (stb_image, stb_image_write). Licença MIT no
                           topo de cada um; texto completo em src/LICENSE_COOKBOOK.txt
   shaders/                terrain.vert/.frag (terreno + máscara), trail.frag
-                          (fita), debug.vert/.frag (pontos e curvas)
+                          (fita), debug.vert/.frag (pontos e curvas),
+                          skybox.vert/.frag (céu, adaptados do Cookbook cap. 5)
   assets/heightmaps/      heightmap provisório (gerado)
   assets/trails/          default.txt (pontos de controlo "x z" em metros)
   assets/textures/        relva Grass004 e terra batida Ground054
                           (ambientCG, ambas CC0)
-  tools/                  gen_heightmap.py, gen_trail.py (Python)
+  assets/skybox/          cubemap "Drakensberg Solitary Mountain" (Poly Haven,
+                          CC0), 6 faces JPG 1024², geradas a partir do HDRI
+  tools/                  gen_heightmap.py, gen_trail.py, hdri_to_cubemap.py
+                          (HDRI .hdr → 6 faces do cubemap)
   docs/                   screenshots de cada fase (enunciado.pdf: pendente)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
   NOTAS.md                decisões técnicas detalhadas, para o relatório
@@ -143,6 +148,12 @@ BikeTrail/
   (olhar ~12° para baixo; parâmetro targetHeight), s = comprimento de
   arco. Direção suavizada com média exponencial 1 - e^(-dt/tau)
   (independente dos FPS). near 0,1 m (trilho) / 1 m (livre), far 20 km.
+- Skybox (Fase 4): cubemap a partir de um HDRI CC0 (sol rodado para o
+  azimute do sol da aplicação, sudoeste). A cor do nevoeiro vem do
+  horizonte da skybox NA DIREÇÃO de cada fragmento (mip 6 do cubemap) e a
+  faixa do horizonte do céu passa para essa mesma cor → o terreno distante
+  funde-se com o céu sem linha. O terreno também desvanece nos últimos
+  1,5 km antes do bordo do mapa. Sem skybox (K) volta a cor lisa antiga.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -162,6 +173,7 @@ Backspace  voltar ao início do trilho
 L          loop no fim do trilho
 WASD+rato  mover na câmara livre; Shift = 6x; E/Q subir/descer
 M          fita / máscara / ambas (extra)
+K          skybox on/off (off = fundo liso)
 T          debug: pontos de controlo, curva, trilho assente
 G          escavar o terreno ao longo do trilho (extra)
 F          wireframe
@@ -179,14 +191,17 @@ FEITO
   [x] Fase 3 — Câmara que segue o trilho + input + checklist no NOTAS.md
       → PARTE OBRIGATÓRIA COMPLETA (falta integrar a spline do professor)
   [x] Extras já feitos: nevoeiro, MSAA 4x, fita + tecla M, escavar (G)
+  [x] Fase 4, extra 1 — skybox (K), integrada com o nevoeiro
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
       P, +/-, Espaço, Backspace, L, H, M, T, G, F, R, título da janela)
+  [ ] K (skybox) a rodar o rato 360° no trilho e na câmara livre: sem
+      costuras entre faces, sem linha entre terreno e céu
 
 PRÓXIMO
-  [ ] Fase 4 — os 3 extras do enunciado, um commit por extra:
-      skybox (K), camera bobbing (B), colisões com os limites do trilho
+  [ ] Fase 4 — faltam 2 extras do enunciado, um commit por extra:
+      camera bobbing (B), colisões com os limites do trilho
       (A/D desviam no modo manual)
 
 
@@ -259,3 +274,8 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              texturas), histórico sem referências a assistentes de IA.
              Primeiro push para github.com/trobalo45/ProjetoFinalCG (main).
              Pendente: docs/enunciado.pdf.
+28 nov 2026  Fase 4, extra 1: skybox (cubemap CC0 do Poly Haven convertido
+             por tools/hdri_to_cubemap.py; classe Skybox e shaders adaptados
+             do Cookbook), tecla K e opção --no-sky. Nevoeiro com a cor do
+             horizonte da skybox e desvanecimento no bordo do mapa.
+             docs/enunciado.pdf e *.hdr acrescentados ao .gitignore.

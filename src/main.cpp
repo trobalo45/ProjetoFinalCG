@@ -3,6 +3,7 @@
  * FASE 1: janela + terreno a partir de heightmap + camara livre.
  * FASE 2: trilho (spline, reamostragem assente no terreno, mascara; fita como extra).
  * FASE 3: camara que segue o trilho, modos auto/manual, input centralizado.
+ * FASE 4: extras do enunciado: skybox (K), camera bobbing (B), colisoes com os limites do trilho.
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
  *   --trail f.txt              pontos de controlo (por omissao assets/trails/default.txt)
@@ -13,6 +14,7 @@
  *   --mode mask|ribbon|both    tecnica de desenho do trilho (como a tecla M)
  *   --debug                    pontos de controlo e curvas (como a tecla T)
  *   --carve                    trilho escavado (como a tecla G)
+ *   --no-sky                   sem skybox (fundo liso, como a tecla K)
  *
  * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
  */
@@ -23,6 +25,7 @@
 #include "Ride.h"
 #include "Input.h"
 #include "Shader.h"
+#include "Skybox.h"
 #include "Terrain.h"
 #include "Texture.h"
 #include "Trail.h"
@@ -41,6 +44,16 @@ const glm::vec3 kSkyColor(0.62f, 0.75f, 0.90f);
 // Sol a ~35 graus de elevacao, vindo de sudoeste: sombras longas realcam o relevo.
 const glm::vec3 kSunDir = glm::normalize(glm::vec3(-0.6f, 0.55f, 0.6f));
 const float kFogDensity = 1.0f / 14000.0f;
+
+// Skybox (Fase 4): cubemap gerado por tools/hdri_to_cubemap.py (HDRI CC0, ver NOTAS.md).
+const char* kSkyboxBase = "assets/skybox/drakensberg";
+// Nevoeiro com a cor do horizonte da skybox: le-se o mip 6 (16x16 texels por
+// face, ~6 graus por texel) na direcao do fragmento, a ~1 grau de elevacao.
+const float kFogLod = 6.0f;
+const float kFogElev = 0.02f;      // y da direcao (sin ~1.1 graus)
+const float kHorizonFade = 0.05f;  // o ceu so e 100% skybox acima de ~2.9 graus
+const float kEdgeFade = 1500.0f;   // m: o terreno desvanece nos ultimos 1.5 km antes do bordo
+const GLint kSkyUnit = 3;          // unidade de textura do cubemap (0-2 sao do terreno)
 
 // Mascara: 8192^2 texels sobre 10.24 km = 1.25 m/texel. Tem de ser bem menor do
 // que a largura do trilho: no eixo, a bilinear de |d| entre texels dos dois
@@ -75,22 +88,33 @@ std::unique_ptr<GLSLProgram> buildProgram(const char* vert, const char* frag) {
 }
 
 struct Programs {
-    std::unique_ptr<GLSLProgram> terrain, trail, debug;
+    std::unique_ptr<GLSLProgram> terrain, trail, debug, sky;
     // Tudo ou nada: se um falhar, os programas atuais ficam como estavam.
     bool reload() {
         auto t = buildProgram("shaders/terrain.vert", "shaders/terrain.frag");
         auto r = buildProgram("shaders/terrain.vert", "shaders/trail.frag");  // mesmo vertex shader
         auto d = buildProgram("shaders/debug.vert", "shaders/debug.frag");
-        if (!t || !r || !d) return false;
+        auto k = buildProgram("shaders/skybox.vert", "shaders/skybox.frag");
+        if (!t || !r || !d || !k) return false;
         terrain = std::move(t);
         trail = std::move(r);
         debug = std::move(d);
+        sky = std::move(k);
         return true;
     }
 };
 
+// Nevoeiro: densidade, cor lisa e, com a skybox ligada, a cor tirada do seu horizonte.
+struct Fog {
+    float density;
+    glm::vec3 color;  // cor lisa (sem skybox) = cor de fundo
+    bool fromSky;     // true: cor do horizonte da skybox na direcao de cada fragmento
+    glm::vec4 bounds; // terreno (minX, minZ, maxX, maxZ)
+    float edgeFade;   // m junto ao bordo do mapa em que o terreno desvanece (0 = nao)
+};
+
 // Uniforms comuns a terreno e fita (mesma luz e nevoeiro para combinarem).
-void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, float fogDensity) {
+void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, const Fog& fog) {
     glm::mat4 model(1.0f);
     p.setUniform("uModel", model);
     p.setUniform("uView", cam.view());
@@ -100,8 +124,16 @@ void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, 
     p.setUniform("uSunDir", kSunDir);
     p.setUniform("uSunColor", glm::vec3(1.0f, 0.95f, 0.85f));
     p.setUniform("uAmbient", glm::vec3(0.28f, 0.32f, 0.38f));
-    p.setUniform("uFogColor", kSkyColor);
-    p.setUniform("uFogDensity", fogDensity);
+    p.setUniform("uFogColor", fog.color);
+    p.setUniform("uFogDensity", fog.density);
+    p.setUniform("uSkyFog", fog.fromSky);
+    // O samplerCube tem SEMPRE de ter uma unidade propria: se ficasse na 0
+    // (onde esta um sampler2D) o draw falhava com GL_INVALID_OPERATION.
+    p.setUniform("uSkyTex", kSkyUnit);
+    p.setUniform("uFogLod", kFogLod);
+    p.setUniform("uFogElev", kFogElev);
+    p.setUniform("uTerrainBounds", fog.bounds);
+    p.setUniform("uEdgeFade", fog.edgeFade);
 }
 
 void toggleCarve(Terrain& terrain, Trail& trail) {
@@ -123,7 +155,7 @@ int main(int argc, char** argv) {
     std::string shotPath;
     Shot shot = Shot::None;
     TrailMode mode = TrailMode::Mask;
-    bool showDebug = false, carve = false;
+    bool showDebug = false, carve = false, showSky = true;
     float followAt = -1.0f;  // --follow: < 0 = nao usado
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -139,6 +171,7 @@ int main(int argc, char** argv) {
         }
         else if (a == "--debug") showDebug = true;
         else if (a == "--carve") carve = true;
+        else if (a == "--no-sky") showSky = false;
         else heightmapPath = a;
     }
 
@@ -186,7 +219,9 @@ int main(int argc, char** argv) {
     glEnable(GL_CULL_FACE);  // terreno e fita sao CCW vistos de cima
     glEnable(GL_MULTISAMPLE);
     glEnable(GL_PROGRAM_POINT_SIZE);  // gl_PointSize no vertex shader (pontos de controlo)
-    glClearColor(kSkyColor.r, kSkyColor.g, kSkyColor.b, 1.0f);
+    // Cubemap: filtrar ATRAVES das arestas entre faces (sem isto, o mip pequeno
+    // usado pelo nevoeiro tem "costuras" visiveis nas arestas do cubo).
+    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
     // Bloco proprio: os destrutores (VAO/VBOs, texturas, programas) tem de
     // correr ANTES de destruir o contexto OpenGL.
@@ -212,10 +247,15 @@ int main(int argc, char** argv) {
         const float grassTiling = terrain.width() / 25.0f;  // um "azulejo" de relva = 25 m
         const float dirtTiling = terrain.width() / 3.0f;    // terra = 3 m (grao mais fino)
 
+        Skybox skybox;
+        if (!skybox.load(kSkyboxBase, ".jpg")) showSky = false;
+        // Sem skybox (K): fundo e nevoeiro com a cor lisa das Fases 1-3.
+        glClearColor(kSkyColor.r, kSkyColor.g, kSkyColor.b, 1.0f);
+
         // Camara livre inicial (usada pelo --screenshot sem --follow): na borda sul,
         // acima do ponto mais alto, a olhar para o centro.
         Camera camera(glm::vec3(0.0f, terrain.maxHeight() + 600.0f, terrain.depth() * 0.5f), -90.0f, -18.0f);
-        float fogDensity = kFogDensity;
+        float fogDensity = kFogDensity;  // 0 na vista aerea (--screenshot-top)
 
         // Simulacao: arranca na camara do trilho, em modo automatico.
         Ride ride;
@@ -281,6 +321,10 @@ int main(int argc, char** argv) {
             }
             if (Input::wasPressed(Action::TrailDebug)) showDebug = !showDebug;
             if (Input::wasPressed(Action::Carve)) toggleCarve(terrain, trail);
+            if (Input::wasPressed(Action::ToggleSkybox) && skybox.loaded()) {
+                showSky = !showSky;
+                std::printf("Skybox %s\n", showSky ? "ligada" : "desligada (fundo liso)");
+            }
 
             // Camara: Tab alterna trilho <-> livre. A livre herda posicao e
             // orientacao (estado partilhado na Camera) -> sem saltos.
@@ -346,11 +390,18 @@ int main(int argc, char** argv) {
             if (fbW == 0 || fbH == 0) continue;  // janela minimizada
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             glm::mat4 proj = camera.projection(float(fbW) / float(fbH));
+            const Fog fog{fogDensity, kSkyColor, showSky,
+                          glm::vec4(terrain.minX(), terrain.minZ(), terrain.minX() + terrain.width(),
+                                    terrain.minZ() + terrain.depth()),
+                          fogDensity > 0.0f ? kEdgeFade : 0.0f};
+            // O cubemap fica sempre na sua unidade (o nevoeiro dos shaders le-o).
+            glActiveTexture(GL_TEXTURE0 + kSkyUnit);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.texture());
 
             // Terreno (com a mascara do trilho se o modo a incluir)
             GLSLProgram& tp = *programs.terrain;
             tp.use();
-            setSceneUniforms(tp, camera, proj, fogDensity);
+            setSceneUniforms(tp, camera, proj, fog);
             tp.setUniform("uTiling", grassTiling);
             tp.setUniform("uDirtTiling", dirtTiling);
             tp.setUniform("uShowMask", mode != TrailMode::Ribbon);
@@ -375,7 +426,7 @@ int main(int argc, char** argv) {
             if (mode != TrailMode::Mask) {
                 GLSLProgram& rp = *programs.trail;
                 rp.use();
-                setSceneUniforms(rp, camera, proj, fogDensity);
+                setSceneUniforms(rp, camera, proj, fog);
                 glActiveTexture(GL_TEXTURE1);
                 glBindTexture(GL_TEXTURE_2D, dirtTex);
                 rp.setUniform("uDirtTex", 1);
@@ -383,6 +434,27 @@ int main(int argc, char** argv) {
                 glPolygonOffset(-1.0f, -2.0f);
                 trail.render();
                 glDisable(GL_POLYGON_OFFSET_FILL);
+            }
+
+            // Skybox: DEPOIS do terreno, para o early-z descartar os pixeis tapados.
+            // view sem translacao (mat4(mat3(view))) -> o cubo acompanha a camara;
+            // no vertex shader z = w -> profundidade 1.0, o plano de fundo. Com
+            // GL_LEQUAL passa onde o depth buffer ainda tem o valor do clear (1.0).
+            // Sem culling: vemos o cubo por dentro.
+            if (showSky) {
+                GLSLProgram& kp = *programs.sky;
+                kp.use();
+                kp.setUniform("uViewRot", glm::mat4(glm::mat3(camera.view())));
+                kp.setUniform("uProjection", proj);
+                kp.setUniform("uSkyTex", kSkyUnit);
+                kp.setUniform("uFogLod", kFogLod);
+                kp.setUniform("uFogElev", kFogElev);
+                kp.setUniform("uHorizonFade", kHorizonFade);
+                glDepthFunc(GL_LEQUAL);
+                glDisable(GL_CULL_FACE);
+                skybox.render();
+                glEnable(GL_CULL_FACE);
+                glDepthFunc(GL_LESS);
             }
 
             // Debug por cima de tudo: sem depth test.
