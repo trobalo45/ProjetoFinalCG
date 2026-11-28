@@ -17,6 +17,9 @@
  *                 vista inclina com uma fracao da inclinacao da bicicleta.
  *   ThirdPerson - 3a pessoa (Fase 5): atras e acima da bicicleta, suavizada.
  *   TopDown     - previsto; ainda nao implementado.
+ *   Showcase    - apresentacao da bicicleta no menu inicial (Fase 6): de lado
+ *                 e ligeiramente a frente, a balancar devagar, com o
+ *                 enquadramento desviado (lens shift) para a direita.
  */
 #pragma once
 
@@ -27,7 +30,7 @@ class Ride;
 class Bike;
 class Terrain;
 
-enum class CameraMode { Free, FollowTrail, ThirdPerson, TopDown };
+enum class CameraMode { Free, FollowTrail, ThirdPerson, TopDown, Showcase };
 
 class Camera {
 public:
@@ -68,6 +71,21 @@ public:
 
     // Virar a camara para um ponto (calcula yaw/pitch a partir da direcao).
     void lookAt(const glm::vec3& target);
+
+    // ---- Modo Showcase (menu inicial, Fase 6) ----
+    // time: segundos no menu (o angulo balanca devagar a volta do lado da bicicleta).
+    void showcase(const Bike& bike, const Terrain& terrain, float time);
+    // Desvio do enquadramento em NDC (+ = o centro da imagem vai para a direita):
+    //   P' = T(lensShift, 0, 0) * P   (translacao no clip space: x_ndc' = x_ndc + shift)
+    // Mantem a perspetiva (as linhas verticais continuam verticais), ao contrario
+    // de rodar a camara, que veria a bicicleta "de esguelha".
+    float lensShift = 0.0f;
+    float showcaseFov = 32.0f;       // graus: tele, como uma fotografia de produto
+    float showcaseDistance = 4.2f;   // m ao centro da bicicleta
+    float showcaseAngle = 28.0f;     // graus a partir do lado, para a frente
+    float showcaseSwing = 14.0f;     // graus de balanco
+    float showcasePeriod = 40.0f;    // s por balanco completo
+    float showcaseSide = 1.0f;       // +1 = lado direito (transmissao), -1 = esquerdo
 
     // view = lookAt(pos, pos + front, up'), com up' = up rodado de roll_ em torno de front.
     glm::mat4 view() const;

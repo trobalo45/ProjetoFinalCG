@@ -5,11 +5,16 @@
  * FASE 3: camara que segue o trilho, modos auto/manual, input centralizado.
  * FASE 4: extras do enunciado: skybox (K), camera bobbing (B), colisoes com os limites do trilho.
  * FASE 5: bicicleta 3D (N) com hierarquia de transformacoes; 1a / 3a pessoa (V).
+ * FASE 6: maquina de estados MENU -> TRANSICAO -> JOGO <-> PAUSA (GameState), UI 2D.
+ *
+ * Sem opcoes abre o MENU inicial; --screenshot e --follow vao direto para o JOGO.
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
  *   --trail f.txt              pontos de controlo (por omissao assets/trails/default.txt)
  *   --follow m                 camara do trilho a m metros do inicio (parada)
  *   --screenshot f.png         grava a imagem e sai (vista inicial, ou a do --follow)
+ *   --screenshot-menu f.jpg    menu inicial
+ *   --size LxA                 tamanho da janela em pontos (por omissao 1280x800)
  *   --screenshot-top f.png     vista aerea com o trilho todo
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
  *   --mode mask|ribbon|both    tecnica de desenho do trilho (como a tecla M)
@@ -29,6 +34,8 @@
 
 #include "Bike.h"
 #include "Camera.h"
+#include "GameState.h"
+#include "Menus.h"
 #include "Ride.h"
 #include "Input.h"
 #include "Shader.h"
@@ -37,6 +44,7 @@
 #include "Texture.h"
 #include "Trail.h"
 #include "TrailMask.h"
+#include "UI.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,7 +85,7 @@ const char* modeName(TrailMode m) {
     return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
-enum class Shot { None, Default, Top, Ground };
+enum class Shot { None, Default, Top, Ground, Menu };
 
 // Compila um programa novo. Em caso de erro devolve nullptr e mostra o log,
 // para que o R (recarregar) nao rebente a aplicacao por causa de um erro de sintaxe.
@@ -169,12 +177,14 @@ int main(int argc, char** argv) {
     float lateralAt = 0.0f;  // --lateral
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
     bool showBike = true, thirdPerson = false, noLivery = false;
+    int winW = 1280, winH = 800;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
         if (a == "--screenshot" && hasNext) { shot = Shot::Default; shotPath = argv[++i]; }
         else if (a == "--screenshot-top" && hasNext) { shot = Shot::Top; shotPath = argv[++i]; }
         else if (a == "--screenshot-ground" && hasNext) { shot = Shot::Ground; shotPath = argv[++i]; }
+        else if (a == "--screenshot-menu" && hasNext) { shot = Shot::Menu; shotPath = argv[++i]; }
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
@@ -182,6 +192,7 @@ int main(int argc, char** argv) {
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
         else if (a == "--no-livery") noLivery = true;
+        else if (a == "--size" && hasNext) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
             mode = m == "ribbon" ? TrailMode::Ribbon : m == "both" ? TrailMode::Both : TrailMode::Mask;
@@ -202,7 +213,7 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
     glfwWindowHint(GLFW_SAMPLES, 4);  // MSAA 4x: suaviza as arestas das cumeadas
 
-    GLFWwindow* window = glfwCreateWindow(1280, 800, "BikeTrail", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(winW, winH, "BikeTrail", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return 1;
@@ -229,7 +240,10 @@ int main(int argc, char** argv) {
     std::printf("Depth buffer: %d bits %s\n", depthBits, depthType == GL_FLOAT ? "(float)" : "(inteiro normalizado)");
 
     Input::install(window);
-    if (shot != Shot::None) glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    if (shot != Shot::None) {
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        Input::setEnabled(false);  // screenshot determinista: sem teclado nem rato
+    }
     glViewport(0, 0, Input::framebufferWidth(), Input::framebufferHeight());
 
     glEnable(GL_DEPTH_TEST);
@@ -271,6 +285,9 @@ int main(int argc, char** argv) {
         }
         if (noLivery) bike.useLivery = false;
 
+        UI ui;
+        if (!ui.init()) return 1;
+
         Skybox skybox;
         if (!skybox.load(kSkyboxBase, ".jpg")) showSky = false;
         // Sem skybox (K): fundo e nevoeiro com a cor lisa das Fases 1-3.
@@ -286,6 +303,12 @@ int main(int argc, char** argv) {
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
         if (shot == Shot::None || followAt >= 0.0f) camera.setMode(trailView);
+
+        // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
+        // --follow vao direto para o jogo, como ate a Fase 5.
+        const bool startInMenu = (shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu;
+        GameState gs(startInMenu ? AppState::Menu : AppState::Playing);
+        if (startInMenu) camera.setMode(CameraMode::Showcase);
         if (followAt >= 0.0f) {
             ride.s = std::min(followAt, trail.length());
             ride.paused = true;  // imagem fixa nesse ponto
@@ -332,17 +355,35 @@ int main(int argc, char** argv) {
         double collisionUntil = -1.0;  // "COLISAO" no titulo ate este instante
         bool collisionShown = false;
 
+        // Volta ao inicio do trilho, parado (menu inicial e "Recomecar").
+        auto resetRide = [&]() {
+            ride.restart();
+            ride.speed = 0.0f;
+            ride.lateral = ride.latVel = 0.0f;
+            ride.paused = false;
+        };
+        if (startInMenu) resetRide();
+
         // ---------------- Ciclo principal ----------------
         while (!glfwWindowShouldClose(window)) {
             double now = glfwGetTime();
             float dt = float(now - lastTime);
             lastTime = now;
+            gs.update(dt);
+            const bool playing = gs.is(AppState::Playing);
+            // Cursor preso no jogo e na transicao, livre nos menus (screenshots: sempre livre).
+            Input::setCursorCaptured(gs.cursorCaptured() && shot == Shot::None);
 
             // ---- Input -> acoes (mapeamento em Input.cpp) ----
+            // As teclas de JOGO so contam no estado JOGO. O wasPressed vem sempre
+            // primeiro no '&&': consome o evento mesmo fora do jogo (senao um P
+            // carregado no menu ficava guardado e disparava ao entrar no jogo).
+            // As teclas de visualizacao (K, U, F, R, H, M, T, G, B, N) contam sempre.
             glfwPollEvents();
             using Input::Action;
-            // Esc: por agora ainda sai da app (o menu de pausa vem com a maquina de estados).
-            if (Input::wasPressed(Action::Menu)) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            // Esc: por agora ainda sai da app no jogo (o menu de pausa vem a seguir).
+            if (Input::wasPressed(Action::Menu) && playing) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            bool startPressed = Input::wasPressed(Action::Confirm) && gs.is(AppState::Menu);
             if (Input::wasPressed(Action::Help)) Input::printHelp();
             if (Input::wasPressed(Action::Wireframe)) {
                 wireframe = !wireframe;
@@ -367,13 +408,13 @@ int main(int argc, char** argv) {
 
             // Camara: Tab alterna trilho <-> livre. A livre herda posicao e
             // orientacao (estado partilhado na Camera) -> sem saltos.
-            if (Input::wasPressed(Action::ToggleCamera)) {
+            if (Input::wasPressed(Action::ToggleCamera) && playing) {
                 bool toFree = camera.mode() != CameraMode::Free;
                 camera.setMode(toFree ? CameraMode::Free : trailView);
                 std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
             }
             // V: 1a <-> 3a pessoa (so com a camara do trilho; na livre nao faz nada).
-            if (Input::wasPressed(Action::ToggleView) && camera.mode() != CameraMode::Free && bike.loaded()) {
+            if (Input::wasPressed(Action::ToggleView) && playing && camera.mode() != CameraMode::Free && bike.loaded()) {
                 trailView = trailView == CameraMode::FollowTrail ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
                 camera.setMode(trailView);
                 std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
@@ -388,18 +429,18 @@ int main(int argc, char** argv) {
             }
 
             // Simulacao do trilho
-            if (Input::wasPressed(Action::ToggleAutopilot)) ride.toggleDrive();
-            if (Input::wasPressed(Action::SpeedUp)) ride.changeAutoSpeed(+2.0f);
-            if (Input::wasPressed(Action::SpeedDown)) ride.changeAutoSpeed(-2.0f);
-            if (Input::wasPressed(Action::Pause)) ride.paused = !ride.paused;
-            if (Input::wasPressed(Action::Restart)) ride.restart();
-            if (Input::wasPressed(Action::ToggleLoop)) {
+            if (Input::wasPressed(Action::ToggleAutopilot) && playing) ride.toggleDrive();
+            if (Input::wasPressed(Action::SpeedUp) && playing) ride.changeAutoSpeed(+2.0f);
+            if (Input::wasPressed(Action::SpeedDown) && playing) ride.changeAutoSpeed(-2.0f);
+            if (Input::wasPressed(Action::Pause) && playing) ride.paused = !ride.paused;
+            if (Input::wasPressed(Action::Restart) && playing) ride.restart();
+            if (Input::wasPressed(Action::ToggleLoop) && playing) {
                 ride.loop = !ride.loop;
                 std::printf("Loop %s\n", ride.loop ? "ligado" : "desligado");
             }
 
-            // "No trilho" = 1a ou 3a pessoa: W/S/A/D conduzem a bicicleta.
-            const bool onTrail = camera.mode() != CameraMode::Free;
+            // "No trilho" = 1a ou 3a pessoa (no jogo): W/S/A/D conduzem a bicicleta.
+            const bool onTrail = playing && camera.mode() != CameraMode::Free;
             // Meia largura do trilho = limite das colisoes: a do trilho VISIVEL
             // (mascara: 1 m; so a fita: 0.75 m). As bordas do debug (T) usam a mesma.
             const float trailHalfWidth = mode == TrailMode::Ribbon ? 0.5f * trail.ribbonWidth : kMaskHalfWidth;
@@ -407,8 +448,10 @@ int main(int argc, char** argv) {
             // W/S/A/D so conduzem a bicicleta quando se esta na camara do trilho;
             // na livre movem a camara (e o Ride continua no modo em que estava).
             float steer = onTrail ? float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left)) : 0.0f;
-            ride.update(dt, onTrail && Input::isDown(Action::Forward), onTrail && Input::isDown(Action::Back),
-                        steer, trail.length(), trailHalfWidth);
+            // A simulacao so anda no estado JOGO (no menu a bicicleta esta parada).
+            if (gs.simulationRuns())
+                ride.update(dt, onTrail && Input::isDown(Action::Forward), onTrail && Input::isDown(Action::Back),
+                            steer, trail.length(), trailHalfWidth);
             if (ride.collided) {
                 collisionUntil = now + 0.5;
                 std::printf("COLISAO com a borda %s (%.1f km/h)\n", ride.lateral > 0.0f ? "direita" : "esquerda",
@@ -416,10 +459,32 @@ int main(int argc, char** argv) {
             }
 
             glm::vec2 md = Input::consumeMouseDelta();
-            if (shot != Shot::None) md = glm::vec2(0.0f);  // screenshots: imagem determinista
+            if (shot != Shot::None || !playing) md = glm::vec2(0.0f);  // screenshots: imagem determinista
             // A bicicleta anima-se sempre (tambem vista da camara livre).
             if (bike.loaded()) bike.update(trail, ride, dt);
-            if (camera.mode() == CameraMode::FollowTrail) {
+
+            // ---- Estados ----
+            // MENU: bicicleta parada no inicio, camara de apresentacao com o
+            // enquadramento desviado para a parte do ecra a direita do painel.
+            int fbW0 = Input::framebufferWidth(), fbH0 = Input::framebufferHeight();
+            if (gs.is(AppState::Menu)) {
+                if (camera.mode() != CameraMode::Showcase) camera.setMode(CameraMode::Showcase);
+                glm::vec4 panel = Menus::startPanel(float(fbW0), float(fbH0));
+                float freeCenter = 0.5f * (panel.x + panel.z + float(fbW0));  // px
+                camera.lensShift = 2.0f * freeCenter / float(std::max(fbW0, 1)) - 1.0f;
+                camera.showcase(bike, terrain, gs.timeInState());
+                if (startPressed) gs.go(AppState::Transition);
+            }
+            // TRANSICAO: por agora instantanea (a animacao vem no proximo passo).
+            if (gs.is(AppState::Transition)) {
+                camera.setMode(trailView);
+                resetRide();
+                gs.go(AppState::Playing);
+            }
+
+            if (camera.mode() == CameraMode::Showcase) {
+                // (ja posicionada acima)
+            } else if (camera.mode() == CameraMode::FollowTrail) {
                 camera.followTrail(trail, ride, dt, md, Input::secondsSinceMouseMoved(), showBike ? &bike : nullptr);
             } else if (camera.mode() == CameraMode::ThirdPerson) {
                 camera.followBike(bike, terrain, dt, md, Input::secondsSinceMouseMoved());
@@ -458,6 +523,7 @@ int main(int argc, char** argv) {
                               ride.paused ? " (pausa)" : ride.finished ? " (fim)" : "", ride.loop ? " loop" : "",
                               ride.speed * 3.6f, ride.s / 1000.0f, trail.length() / 1000.0f, lat, alt, fps,
                               showCollision ? " | COLIS\u00C3O!" : "");  // titulo em UTF-8
+                if (!playing) std::snprintf(title, sizeof(title), "BikeTrail | %s", GameState::name(gs.state()));
                 glfwSetWindowTitle(window, title);
             }
 
@@ -546,13 +612,22 @@ int main(int argc, char** argv) {
 
             // Debug por cima de tudo: sem depth test.
             if (showDebug) {
-                int winW, winH;
-                glfwGetWindowSize(window, &winW, &winH);
-                float pixelScale = winW > 0 ? float(fbW) / float(winW) : 1.0f;  // 2 no Retina
+                int ptW, ptH;  // tamanho atual da janela em pontos
+                glfwGetWindowSize(window, &ptW, &ptH);
+                float pixelScale = ptW > 0 ? float(fbW) / float(ptW) : 1.0f;  // 2 no Retina
                 glDisable(GL_DEPTH_TEST);
                 glm::vec3 rider = trail.pointAt(ride.s, ride.lateral) + glm::vec3(0, 0.2f, 0);
                 trail.renderDebug(*programs.debug, proj * camera.view(), pixelScale, &rider);
                 glEnable(GL_DEPTH_TEST);
+            }
+
+            // ---- UI 2D por cima da cena ----
+            // O clique do rato e lido (e consumido) sempre, para nao ficar guardado.
+            bool clicked = Input::mouseClicked();
+            if (gs.is(AppState::Menu)) {
+                ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
+                if (Menus::drawStart(ui, 1.0f)) gs.go(AppState::Transition);
+                ui.end();
             }
 
             // Modo screenshot: espera uns frames (o macOS so mostra a janela depois

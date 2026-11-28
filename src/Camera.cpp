@@ -20,6 +20,7 @@ const char* Camera::modeName(CameraMode m) {
         case CameraMode::FollowTrail: return "trilho (1a pessoa)";
         case CameraMode::ThirdPerson: return "3a pessoa";
         case CameraMode::TopDown: return "vista de cima";
+        case CameraMode::Showcase: return "apresentacao";
     }
     return "?";
 }
@@ -35,6 +36,7 @@ void Camera::setMode(CameraMode m) {
     chaseInit_ = false;
     roll_ = 0.0f;
     currentFov_ = fovDeg;
+    lensShift = 0.0f;
 }
 
 // ------------------------------------------------------------------ Free
@@ -197,6 +199,29 @@ void Camera::followBike(const Bike& bike, const Terrain& terrain, float dt, cons
     lookAt(center + fwdH * 1.0f);
 }
 
+// ------------------------------------------------------------------ Showcase
+void Camera::showcase(const Bike& bike, const Terrain& terrain, float time) {
+    const glm::vec3 up(0, 1, 0);
+    roll_ = 0.0f;
+    currentFov_ = showcaseFov;
+    glm::vec3 center = bike.toWorld(glm::vec3(0.62f, 0.62f, 0.0f));  // meio do quadro
+    glm::vec3 fwd = bike.forward();
+    glm::vec3 fwdH = glm::normalize(glm::vec3(fwd.x, 0.0f, fwd.z));
+    glm::vec3 right = glm::cross(fwdH, up);
+    // Angulo a partir do lado (para a frente), a balancar devagar (seno): a
+    // bicicleta mostra sempre o mesmo lado (o da livery escolhida).
+    float a = glm::radians(showcaseAngle + showcaseSwing * std::sin(6.2831853f * time / showcasePeriod));
+    glm::vec3 horiz = right * (showcaseSide * std::cos(a)) + fwdH * std::sin(a);
+    // Camara baixa (2 graus): o fundo e o terreno distante e o ceu, nao o
+    // chao. O lado direito (showcaseSide = +1) e o que o sol ilumina (vem de
+    // sudoeste) e o da transmissao; os autocolantes da livery estao nos dois.
+    float elev = glm::radians(2.0f);
+    pos_ = center + (horiz * std::cos(elev) + up * std::sin(elev)) * showcaseDistance;
+    float ground = terrain.heightAt(pos_.x, pos_.z) + 0.4f;
+    if (pos_.y < ground) pos_.y = ground;
+    lookAt(center);
+}
+
 // ------------------------------------------------------------------ comum
 // Inverso de updateVectors(): direcao -> angulos. pitch = asin(d.y), yaw = atan2(d.z, d.x).
 void Camera::lookAt(const glm::vec3& target) {
@@ -228,5 +253,7 @@ glm::mat4 Camera::view() const {
 
 glm::mat4 Camera::projection(float aspect) const {
     float fov = mode_ == CameraMode::Free ? fovDeg : currentFov_;
-    return glm::perspective(glm::radians(fov), aspect, nearPlane, farPlane);
+    glm::mat4 p = glm::perspective(glm::radians(fov), aspect, nearPlane, farPlane);
+    if (lensShift != 0.0f) p = glm::translate(glm::mat4(1.0f), glm::vec3(lensShift, 0.0f, 0.0f)) * p;
+    return p;
 }

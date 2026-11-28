@@ -36,6 +36,9 @@ enum class Action {
 };
 
 void install(GLFWwindow* window);  // regista os callbacks e captura o cursor
+// false: ignora teclado e rato (modo screenshot: a janela ganha o foco ao abrir
+// e uma tecla carregada nesse momento mudava a imagem, ex. F = wireframe).
+void setEnabled(bool enabled);
 
 bool isDown(Action a);
 bool wasPressed(Action a);       // consome o evento
@@ -59,6 +62,7 @@ bool mouseClicked();             // botao esquerdo carregado desde a ultima cham
 // (tecla, descricao). Gerada da mesma tabela que a ajuda (H).
 struct KeyHelp { const char* label; const char* help; };
 int keysInGroup(const char* group, KeyHelp* out, int max);
+KeyHelp keyHelp(Action a);
 
 void printHelp();                // lista de teclas na consola (gerada da tabela)
 

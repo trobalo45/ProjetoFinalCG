@@ -64,13 +64,13 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - macOS (Apple Silicon), C++17, GLFW + GLEW + GLM (Homebrew), Makefile.
 - OpenGL 4.1 core profile (o máximo no Mac; cumpre o "3.3+").
   Shaders: #version 410 core. Sem compute shaders nem funções de GL ≥ 4.2.
-- Compilar e correr:   make run
+- Compilar e correr:   make run   (abre o menu inicial: "Iniciar trilho" ou Enter)
 - Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits)
 - Screenshots:         make screenshots   (gera as imagens em docs/, JPG q90)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
                        --debug, --carve, --no-sky, --lateral <m>,
                        --speed <km/h>, --view first|third, --no-bike,
-                       --no-livery,
+                       --no-livery, --size LxA, --screenshot-menu f.jpg,
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -103,6 +103,8 @@ BikeTrail/
   src/Bike.{h,cpp}        bicicleta 3D: rig, 7 peças, animação, hierarquia de
                           transformações (Fase 5)
   src/ObjMesh.{h,cpp}     leitor de .obj (adaptado do Cookbook, Fase 5)
+  src/GameState.{h,cpp}   máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA
+  src/Menus.{h,cpp}       ecrãs 2D (menu inicial; pausa)
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -210,6 +212,10 @@ BikeTrail/
   (tecla U). O logo da UBI NÃO tem licença aberta (só uso académico na UBI).
   CRÉDITO OBRIGATÓRIO (CC BY): "MTB Mongoose Tyax" de Saushkin, Sketchfab,
   CC BY 4.0 — tem de ir para o README.
+- App com estados (Fase 6): MENU → TRANSIÇÃO → JOGO ⇄ PAUSA (GameState,
+  tabela de transições). Menu: painel à esquerda (título, controlos lidos
+  do Input, "Iniciar trilho"), bicicleta parada no início à direita com
+  uma câmara de apresentação (lado direito, iluminado) e lens shift.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -380,3 +386,6 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              tools/livery_bike/ documentados (passo 1 corre com blender -b -P).
 28 nov 2026  Fase 6: sistema de texto (stb_truetype, Inter OFL) e UI 2D
              (painéis com cantos arredondados, botões, cursor livre/preso).
+28 nov 2026  Fase 6: máquina de estados e menu inicial (make run abre o
+             menu). Teclas de jogo só no estado JOGO; textos das teclas
+             em UTF-8; screenshots ignoram o teclado; opção --size.

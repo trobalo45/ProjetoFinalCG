@@ -732,6 +732,40 @@ Com `f` = 1 px é uma borda com antialiasing, sem MSAA. Com `f` grande (30–40 
 
 Testado num programa à parte (FBO 1600×900): acentos, travessão, setas, cantos arredondados, sombra, os 3 estados dos botões, texto a 14 pt e alinhamento à direita; `glGetError` = 0.
 
+### Máquina de estados (`src/GameState.{h,cpp}`)
+```
+             Iniciar trilho              fim (2,5 s)
+   MENU  ------------------>  TRANSIÇÃO  ----------->  JOGO  <--- Esc / Continuar ---+
+    ^    (clique ou Enter)       ^                       |                           |
+    |                            |                       +---- Esc -----------> PAUSA
+    |                            +------------------ Recomeçar trilho ---------------+
+    +---------------------------------------------- Menu inicial -------------------+
+                                                     (Sair: fecha a app)
+```
+| de \ para | menu | transição | jogo | pausa |
+|---|---|---|---|---|
+| menu | – | sim | – | – |
+| transição | – | – | sim | – |
+| jogo | – | – | – | sim |
+| pausa | sim | sim | sim | – |
+
+- `GameState::go(to)` só aceita as transições da tabela e devolve `false` nas outras. Assim, por exemplo, um Esc durante a transição ou um Enter durante o jogo não fazem nada, sem `if`s espalhados pelo `main`. Testado à parte: a tabela acima saiu do próprio código, e a sequência menu → transição → jogo → pausa → recomeçar → jogo → pausa → menu é aceite, enquanto menu → jogo e transição → pausa são recusadas.
+- Cada estado decide quatro coisas. Se a **simulação** anda: só no JOGO (no menu a bicicleta está parada no início, e a pausa congela-a). **Quem controla a câmara**: apresentação no MENU, interpolação na TRANSIÇÃO, câmara de jogo no JOGO, vista de cima na PAUSA. Se o **cursor** está preso (JOGO, TRANSIÇÃO) ou livre (MENU, PAUSA). E **que UI** se desenha por cima.
+- **Teclas por estado**: as de jogo (Tab, V, P, +/−, W/S/A/D, Espaço, Backspace, L) só contam no JOGO. O `Input::wasPressed` vem sempre primeiro no `&&`, para **consumir** o evento mesmo fora do jogo; senão um P carregado no menu ficava guardado e disparava ao entrar no jogo. As de visualização (K, U, F, R, H, M, T, G, B, N) contam sempre.
+- `make run` abre o MENU. Os screenshots de jogo (`--screenshot`, `--follow`, …) vão diretos para o JOGO, como até à Fase 5. Em modo screenshot, o teclado e o rato são ignorados (`Input::setEnabled(false)`): a janela ganha o foco ao abrir e uma tecla carregada nesse momento mudava a imagem (aconteceu uma vez, um F pôs o screenshot em wireframe).
+
+### Menu inicial (`src/Menus.{h,cpp}`, `Camera::showcase`)
+- **Painel à esquerda** (semitransparente, cantos arredondados, sombra): o título "BikeTrail" (Inter Black Italic, a fonte dos autocolantes), "Computação Gráfica — UBI", os **controlos** e o botão **"Iniciar trilho"** (clique ou Enter). Os controlos são **lidos do módulo Input** (`Input::keysInGroup("Câmara")`, `"Trilho"`, `keyHelp(Action::Menu)`), a mesma tabela da ajuda (H), por isso nunca ficam desatualizados. As descrições encolhem (até 12 pt) se não couberem na largura. Os textos da tabela passaram a UTF-8 com acentos e setas (← ↑ → ↓). Na consola, o alinhamento conta caracteres e não bytes.
+- **À direita**: a cena real (terreno, skybox, livery), com a bicicleta **parada no início do trilho** (s = 0). O `Ride` não anda no menu.
+- **Câmara de apresentação** (`CameraMode::Showcase`): do **lado direito** da bicicleta, 28° para a frente, a 4,2 m do centro do quadro, quase à altura dele (2° acima) e com FOV de 32° (tele, como uma fotografia de produto). O ângulo **balança devagar**, ±14° com um período de 40 s, como nos menus dos jogos de corridas. Foram comparadas 6 variantes (lado, ângulo, altura). O lado direito é o que o sol ilumina (vem de sudoeste) e o da transmissão; com a câmara baixa, o fundo são as colinas e o céu, e não o chão. Os autocolantes "UBI" e "53702 · 54584" leem-se bem.
+- **Enquadramento desviado (lens shift)**: para a bicicleta ficar centrada na parte do ecrã à direita do painel, a projeção é **transladada no clip space**:
+  ```
+  P' = T(Δ, 0, 0) · P        →  x_ndc' = x_ndc + Δ
+  Δ = 2·c/largura − 1,       c = centro (px) da zona livre = (fim do painel + largura)/2
+  ```
+  Ao contrário de rodar a câmara, isto não muda a perspetiva: a bicicleta é vista de frente, só aparece deslocada na imagem. É o mesmo que o "shift" das objetivas de arquitetura. Como Δ vem do retângulo do painel, acompanha o redimensionamento da janela (testado com janelas de 900×600 e 1600×700, opção `--size`).
+- `docs/fase6_menu.jpg`.
+
 ---
 
 ## Checklist do enunciado
@@ -813,6 +847,8 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | MSAA 4× | `main.cpp` (`GLFW_SAMPLES`) | sempre ligado |
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
+| Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
 | Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
 | (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |

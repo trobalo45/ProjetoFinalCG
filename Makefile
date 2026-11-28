@@ -69,6 +69,7 @@ screenshots: $(TARGET)
 	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg --no-bike
 	./$(TARGET) --follow 3572 --speed 20 --screenshot docs/fase5_primeira_pessoa.jpg
 	./$(TARGET) --follow 3720 --speed 30 --view third --screenshot docs/fase5_terceira_pessoa_curva.jpg
+	./$(TARGET) --screenshot-menu docs/fase6_menu.jpg
 
 clean:
 	rm -rf build $(TARGET)

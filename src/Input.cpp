@@ -3,6 +3,7 @@
 #include "GLCommon.h"  // GLEW antes do GLFW
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -24,35 +25,46 @@ struct Binding {
     const char* group;
 };
 
+// Textos em UTF-8 (com acentos): sao mostrados no menu inicial (fonte Inter)
+// e na consola (H). O grupo "Câmara" + "Trilho" + Esc e o que o menu lista.
 const Binding kBindings[] = {
-    {Action::ToggleCamera, {GLFW_KEY_TAB, 0}, 0, "Tab", "alternar camara: trilho / livre", "Camara"},
-    {Action::ToggleView, {GLFW_KEY_V, 0}, 0, "V", "trilho: 1a pessoa / 3a pessoa", "Camara"},
-    {Action::ToggleAutopilot, {GLFW_KEY_P, 0}, 0, "P", "piloto automatico: auto / manual", "Trilho"},
+    {Action::ToggleCamera, {GLFW_KEY_TAB, 0}, 0, "Tab", "câmara: trilho / livre", "Câmara"},
+    {Action::ToggleView, {GLFW_KEY_V, 0}, 0, "V", "trilho: 1.ª pessoa / 3.ª pessoa", "Câmara"},
+    {Action::ToggleAutopilot, {GLFW_KEY_P, 0}, 0, "P", "piloto automático: auto / manual", "Trilho"},
     {Action::SpeedUp, {0, 0}, '+', "+", "auto: mais 2 km/h", "Trilho"},
     {Action::SpeedDown, {0, 0}, '-', "-", "auto: menos 2 km/h", "Trilho"},
-    {Action::Forward, {GLFW_KEY_W, GLFW_KEY_UP}, 0, "W / Cima", "manual: acelerar | livre: frente", "Trilho"},
-    {Action::Back, {GLFW_KEY_S, GLFW_KEY_DOWN}, 0, "S / Baixo", "manual: travar e marcha-atras | livre: tras", "Trilho"},
-    {Action::Left, {GLFW_KEY_A, GLFW_KEY_LEFT}, 0, "A / Esq.", "manual: desviar para a esquerda | livre: esquerda", "Trilho"},
-    {Action::Right, {GLFW_KEY_D, GLFW_KEY_RIGHT}, 0, "D / Dir.", "manual: desviar para a direita | livre: direita", "Trilho"},
-    {Action::Pause, {GLFW_KEY_SPACE, 0}, 0, "Espaco", "pausa", "Trilho"},
-    {Action::Restart, {GLFW_KEY_BACKSPACE, 0}, 0, "Backspace", "voltar ao inicio do trilho", "Trilho"},
-    {Action::ToggleLoop, {GLFW_KEY_L, 0}, 0, "L", "loop: no fim volta ao inicio (senao para)", "Trilho"},
-    {Action::Up, {GLFW_KEY_E, 0}, 0, "E", "livre: subir", "Camara livre"},
-    {Action::Down, {GLFW_KEY_Q, 0}, 0, "Q", "livre: descer", "Camara livre"},
-    {Action::Fast, {GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT}, 0, "Shift", "livre: mais rapido", "Camara livre"},
+    {Action::Forward, {GLFW_KEY_W, GLFW_KEY_UP}, 0, "W / ↑", "manual: acelerar · livre: frente", "Trilho"},
+    {Action::Back, {GLFW_KEY_S, GLFW_KEY_DOWN}, 0, "S / ↓", "manual: travar e marcha-atrás · livre: trás", "Trilho"},
+    {Action::Left, {GLFW_KEY_A, GLFW_KEY_LEFT}, 0, "A / ←", "manual: desviar para a esquerda · livre: esquerda", "Trilho"},
+    {Action::Right, {GLFW_KEY_D, GLFW_KEY_RIGHT}, 0, "D / →", "manual: desviar para a direita · livre: direita", "Trilho"},
+    {Action::Pause, {GLFW_KEY_SPACE, 0}, 0, "Espaço", "parar / continuar a simulação", "Trilho"},
+    {Action::Restart, {GLFW_KEY_BACKSPACE, 0}, 0, "Backspace", "voltar ao início do trilho", "Trilho"},
+    {Action::ToggleLoop, {GLFW_KEY_L, 0}, 0, "L", "loop: no fim volta ao início (senão para)", "Trilho"},
+    {Action::Up, {GLFW_KEY_E, 0}, 0, "E", "livre: subir", "Câmara livre"},
+    {Action::Down, {GLFW_KEY_Q, 0}, 0, "Q", "livre: descer", "Câmara livre"},
+    {Action::Fast, {GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT}, 0, "Shift", "livre: mais rápido", "Câmara livre"},
     {Action::Wireframe, {GLFW_KEY_F, 0}, 0, "F", "wireframe on/off", "Geral"},
     {Action::ReloadShaders, {GLFW_KEY_R, 0}, 0, "R", "recarregar shaders", "Geral"},
-    {Action::TrailDebug, {GLFW_KEY_T, 0}, 0, "T", "debug do trilho (pontos de controlo + curvas)", "Geral"},
-    {Action::Help, {GLFW_KEY_H, 0}, 0, "H", "mostrar esta ajuda", "Geral"},
-    {Action::Menu, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "pausa (menu) / voltar ao jogo", "Geral"},
+    {Action::TrailDebug, {GLFW_KEY_T, 0}, 0, "T", "debug do trilho (pontos de controlo, curvas, bordas)", "Geral"},
+    {Action::Help, {GLFW_KEY_H, 0}, 0, "H", "mostrar esta ajuda na consola", "Geral"},
+    {Action::Menu, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "menu de pausa / voltar ao jogo", "Geral"},
     {Action::Confirm, {GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER}, 0, "Enter", "menu: confirmar (Iniciar trilho)", "Geral"},
-    {Action::TrailRenderMode, {GLFW_KEY_M, 0}, 0, "M", "trilho: mascara / fita / ambas", "Extras"},
+    {Action::TrailRenderMode, {GLFW_KEY_M, 0}, 0, "M", "trilho: máscara / fita / ambas", "Extras"},
     {Action::Carve, {GLFW_KEY_G, 0}, 0, "G", "escavar o trilho no terreno", "Extras"},
     {Action::ToggleSkybox, {GLFW_KEY_K, 0}, 0, "K", "skybox on/off (off = fundo liso)", "Extras"},
-    {Action::ToggleBob, {GLFW_KEY_B, 0}, 0, "B", "camera bobbing on/off (camara do trilho)", "Extras"},
+    {Action::ToggleBob, {GLFW_KEY_B, 0}, 0, "B", "camera bobbing on/off (câmara do trilho)", "Extras"},
     {Action::ToggleBike, {GLFW_KEY_N, 0}, 0, "N", "mostrar / esconder a bicicleta", "Extras"},
     {Action::ToggleLivery, {GLFW_KEY_U, 0}, 0, "U", "bicicleta: livery UBI / cores originais", "Extras"},
 };
+
+// Numero de caracteres (nao de bytes) de uma string UTF-8: para alinhar a
+// ajuda na consola (o %-11s do printf conta bytes, e "↑" sao 3 bytes).
+int utf8Length(const char* s) {
+    int n = 0;
+    for (; *s; ++s)
+        if ((*s & 0xC0) != 0x80) ++n;
+    return n;
+}
 
 bool g_keyDown[GLFW_KEY_LAST + 1] = {};
 bool g_pressed[kNumActions] = {};
@@ -61,9 +73,11 @@ double g_lastX = 0.0, g_lastY = 0.0, g_lastMouseTime = -1e9;
 bool g_firstMouse = true;  // evita um "salto" na primeira leitura do cursor
 int g_fbW = 1, g_fbH = 1;
 GLFWwindow* g_window = nullptr;
+bool g_enabled = true;
 bool g_captured = true, g_mouseDown = false, g_mouseClicked = false;
 
 void keyCallback(GLFWwindow*, int key, int, int action, int) {
+    if (!g_enabled) return;
     if (key < 0 || key > GLFW_KEY_LAST) return;  // teclas desconhecidas vem como -1
     if (action == GLFW_PRESS) {
         g_keyDown[key] = true;
@@ -76,6 +90,7 @@ void keyCallback(GLFWwindow*, int key, int, int action, int) {
 
 // Recebe tambem as repeticoes do sistema: manter '+' carregado vai subindo.
 void charCallback(GLFWwindow*, unsigned codepoint) {
+    if (!g_enabled) return;
     for (const Binding& b : kBindings)
         if (b.ch != 0 && b.ch == codepoint) g_pressed[int(b.action)] = true;
 }
@@ -99,7 +114,7 @@ void cursorCallback(GLFWwindow*, double x, double y) {
 }
 
 void mouseButtonCallback(GLFWwindow*, int button, int action, int) {
-    if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+    if (!g_enabled || button != GLFW_MOUSE_BUTTON_LEFT) return;
     if (action == GLFW_PRESS) {
         g_mouseDown = true;
         g_mouseClicked = true;
@@ -163,11 +178,13 @@ void printHelp() {
             group = b.group;
             std::printf("[%s]\n", group);
         }
-        std::printf("  %-11s %s\n", b.label, b.help);
+        std::printf("  %s%*s %s\n", b.label, std::max(0, 11 - utf8Length(b.label)), "", b.help);
     }
-    std::printf("  %-11s olhar (no trilho: relativo a direcao; volta ao centro sozinho)\n", "Rato");
+    std::printf("  %-11s olhar (no trilho: relativo à direção; volta ao centro sozinho)\n", "Rato");
     std::printf("==========================\n\n");
 }
+
+void setEnabled(bool enabled) { g_enabled = enabled; }
 
 void setCursorCaptured(bool captured) {
     if (!g_window || captured == g_captured) return;
@@ -196,6 +213,12 @@ bool mouseClicked() {
     bool c = g_mouseClicked;
     g_mouseClicked = false;
     return c;
+}
+
+KeyHelp keyHelp(Action a) {
+    for (const Binding& b : kBindings)
+        if (b.action == a) return KeyHelp{b.label, b.help};
+    return KeyHelp{"?", "?"};
 }
 
 int keysInGroup(const char* group, KeyHelp* out, int max) {
