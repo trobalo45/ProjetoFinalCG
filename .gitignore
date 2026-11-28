@@ -1,9 +1,31 @@
-# Repositorio de referencia do Cookbook (so consulta, fora do build)
+# --- Assistentes de IA (nunca vao para o git) ---
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+**/.claude/
+
+# --- Notas pessoais (so locais) ---
+NOTAS_PESSOAIS_TOME.txt
+
+# --- Repositorio de referencia do Cookbook (so consulta, fora do build) ---
 third_party_ref/
-# Build
+
+# --- Build ---
 build/
+bin/
+*.o
+*.d
 biketrail
-# Ambiente Python local
+
+# --- Ambiente Python local ---
 tools/.venv/
 __pycache__/
+*.pyc
+
+# --- Sistema ---
 .DS_Store
+
+# --- Ficheiros gerados grandes (dados brutos da DGT, exportacoes) ---
+*.tif
+*.tiff
+*.zip
