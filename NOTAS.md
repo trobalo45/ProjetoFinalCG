@@ -382,6 +382,7 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 | K / B (Fase 4) | skybox on/off / camera bobbing on/off |
 | V / N (Fase 5) | trilho: 1.ª / 3.ª pessoa / bicicleta visível ou escondida |
 | U (Fase 6) | bicicleta: livery UBI / cores originais |
+| Esc / Enter (Fase 6) | pausa (menu) / voltar ao jogo · confirmar no menu inicial (o Esc já não sai da app) |
 | A / D (Fase 4) | manual, câmara do trilho: desviar para a esquerda / direita (na câmara livre continuam a mover a câmara) |
 
 **Título da janela** (2×/s): `camara trilho (1a pessoa) | auto | 20.0 km/h | 1.23 / 7.14 km | alt 312 m | 60 FPS`, ou seja, modo de câmara, auto/manual (+ pausa/fim/loop), velocidade, distância percorrida / total, altitude do trilho (ou da câmara, no modo livre) e FPS.
@@ -696,6 +697,40 @@ A Base_Color da bicicleta foi repintada com as cores da UBI. O quadro fica azul 
 - A textura foi integrada **sem alterações** (o mesmo SHA-1 que o ficheiro original), e continua em PNG para não perder a nitidez das letras. Usa as mesmas UVs dos `.obj` exportados na Fase 5 (90% dos texels são iguais aos da original; só mudam as zonas pintadas).
 - **Licenças**: a fonte é a Inter (Black Italic), com a SIL Open Font License 1.1 (`tools/livery_bike/OFL.txt`). O **logótipo da UBI** pertence à Universidade da Beira Interior e **não tem licença aberta**: é usado só neste trabalho académico de uma UC da própria UBI. Quem reutilizar o projeto deve voltar à textura original. Está registado em `assets/bike/CREDITOS.txt`.
 - Os passos 2 e 3 precisam do `scipy` (acrescentado a `tools/requirements.txt`). Os ficheiros intermédios (`*.npz`) estão no `.gitignore`.
+
+### Texto e UI (`src/Font.{h,cpp}`, `src/UI.{h,cpp}`, `shaders/ui.*`)
+Serve os menus desta fase e vai servir o HUD da fase seguinte.
+
+**Texto com stb_truetype** (`src/stb/stb_truetype.h` v1.28, da mesma família do stb_image, domínio público/MIT):
+- O ficheiro TTF/OTF é lido para memória. Para cada **tamanho em píxeis** pedido, `stbtt_PackFontRanges` rasteriza os glifos e empacota-os num **atlas** (uma textura `GL_R8` em que o canal R é a cobertura). O atlas cresce de 256² até caber. Glifos incluídos: ASCII, Latin-1 (acentos portugueses, "·"), pontuação geral (travessões, aspas curvas, "•", "…") e setas.
+- **Um atlas por tamanho** (com cache): um glifo rasterizado a 20 px e esticado para 40 px fica desfocado, e encolhido fica serrilhado. Como a UI escala com a janela e o Retina tem 2× píxeis, cada tamanho é feito uma vez e guardado; ao redimensionar criam-se os novos (a cache é limpa a partir de 24 tamanhos).
+- **Oversampling 2×2** abaixo de 40 px: o glifo é rasterizado com o dobro da resolução e a filtragem bilinear posiciona-o com precisão de sub-píxel. O texto pequeno fica mais nítido e não "salta" 1 píxel. A linha de base é arredondada ao píxel.
+- Cada carácter é um quad (`stbtt_GetPackedQuad`) com as UVs do atlas. O texto é UTF-8 (descodificado em `Font::decodeUtf8`).
+- **Limitação**: o stb_truetype só lê o kerning da tabela antiga `kern`, e a Inter 4 tem o kerning na tabela `GPOS` (OpenType), por isso não há kerning. Nota-se pouco, exceto em pares como "eT" no título em itálico.
+- **Fontes**: Inter Regular e Bold (`assets/fonts/`, da release oficial v4.1, `github.com/rsms/inter`) e a Black Italic dos autocolantes, para o título. Licença **SIL Open Font License 1.1** (`assets/fonts/OFL.txt`; permite redistribuir com o programa).
+
+**Projeção e coordenadas**: tudo em **píxeis do framebuffer** (no Retina, 2× os pontos da janela), com a origem no canto superior esquerdo e o y para baixo:
+```
+P_ui = ortho(0, largura_fb, altura_fb, 0)          → 1 unidade = 1 píxel
+escala = altura_fb / 900   (tamanhos em "pontos de desenho" × escala)
+```
+Os tamanhos escalam com a altura da janela, por isso a UI mantém as proporções ao redimensionar. O rato (`Input::cursorPos`) vem em pontos da janela e é convertido para píxeis do framebuffer (`× fb/janela`), as mesmas coordenadas da UI.
+
+**Retângulos de cantos arredondados** (painéis, botões, sombras): cada um é um quad, e o fragment shader calcula a **distância com sinal** (SDF) à caixa arredondada, com meia-dimensão `b` e raio `r`, no ponto `p` relativo ao centro:
+```
+q = |p| − b + r
+d = length(max(q, 0)) + min(max(q.x, q.y), 0) − r          (d < 0 dentro, em píxeis)
+alpha = 1 − smoothstep(−f/2, f/2, d)
+```
+Com `f` = 1 px é uma borda com antialiasing, sem MSAA. Com `f` grande (30–40 px) é uma **sombra suave** (o quad cresce `f` para fora). Os painéis são semitransparentes com **alpha blending** (`cor = α·src + (1−α)·dst`), desenhados depois da cena, sem depth test nem culling.
+
+**Um só shader e lotes** (*batching*): texto e retângulos usam o mesmo programa e o mesmo VBO. Cada vértice traz `(pos, uv, cor, forma)`, e `forma.w = 0` indica texto. A UI é feita em modo imediato: `begin()`, depois `rect`/`text`/`button` (só acrescentam vértices) e `end()`. Só se faz um draw call quando muda o atlas (cada tamanho de letra é uma textura), por isso um menu inteiro custa 2–4 draw calls. O VBO é `GL_STREAM_DRAW` porque é refeito a cada frame. Uma textura branca 1×1 fica ligada nos lotes só de retângulos (o driver do macOS avisa se a unidade estiver vazia).
+
+**Botões** (normal / hover / pressionado): hover quando o rato está por cima; pressionado enquanto o botão do rato está em baixo e o clique **começou** nesse botão. O "clique" conta quando o botão do rato é **largado** dentro do botão onde começou, como nos sistemas operativos: carregar e arrastar para fora cancela. Cliques rápidos (carregar e largar dentro do mesmo frame) não se perdem, porque `Input::mouseClicked` guarda o evento até ser lido.
+
+**Cursor**: no jogo continua preso e invisível (`GLFW_CURSOR_DISABLED`, movimento ilimitado para a câmara). Nos menus fica livre e visível (`GLFW_CURSOR_NORMAL`, `Input::setCursorCaptured`). Ao prender de novo, o primeiro delta do rato é ignorado, senão a câmara dava um salto do tamanho do movimento feito no menu.
+
+Testado num programa à parte (FBO 1600×900): acentos, travessão, setas, cantos arredondados, sombra, os 3 estados dos botões, texto a 14 pt e alinhamento à direita; `glGetError` = 0.
 
 ---
 

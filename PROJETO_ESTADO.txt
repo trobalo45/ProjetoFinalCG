@@ -103,6 +103,9 @@ BikeTrail/
   src/Bike.{h,cpp}        bicicleta 3D: rig, 7 peças, animação, hierarquia de
                           transformações (Fase 5)
   src/ObjMesh.{h,cpp}     leitor de .obj (adaptado do Cookbook, Fase 5)
+  src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
+  src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
+                          (Fase 6; base do HUD)
   src/ (Cookbook)         adaptados de ingredients/: Shader.{h,cpp} (classe
                           GLSLProgram), Texture.{h,cpp}, TriangleMesh.{h,cpp},
                           Drawable.h, GLCommon.h (era cookbookogl.h), e
@@ -111,13 +114,15 @@ BikeTrail/
   shaders/                terrain.vert/.frag (terreno + máscara), trail.frag
                           (fita), debug.vert/.frag (pontos e curvas),
                           skybox.vert/.frag (céu, adaptados do Cookbook cap. 5),
-                          bike.vert/.frag (bicicleta: Phong + Base_Color)
+                          bike.vert/.frag (bicicleta: Phong + Base_Color),
+                          ui.vert/.frag (texto e painéis 2D)
   assets/heightmaps/      heightmap provisório (gerado)
   assets/trails/          default.txt (pontos de controlo "x z" em metros)
   assets/textures/        relva Grass004 e terra batida Ground054
                           (ambientCG, ambas CC0)
   assets/skybox/          cubemap "Drakensberg Solitary Mountain" (Poly Haven,
                           CC0), 6 faces JPG 1024², geradas a partir do HDRI
+  assets/fonts/           Inter Regular/Bold (SIL OFL 1.1, OFL.txt)
   assets/bike/            bicicleta "MTB Mongoose Tyax" de Saushkin (Sketchfab,
                           CC BY 4.0, crédito em CREDITOS.txt): 7 .obj,
                           bike_rig.txt (eixos), texturas. O zip/.fbx original
@@ -373,3 +378,5 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 28 nov 2026  Fase 6: livery UBI da bicicleta integrada (textura em
              assets/bike/, original mantida; tecla U); scripts em
              tools/livery_bike/ documentados (passo 1 corre com blender -b -P).
+28 nov 2026  Fase 6: sistema de texto (stb_truetype, Inter OFL) e UI 2D
+             (painéis com cantos arredondados, botões, cursor livre/preso).

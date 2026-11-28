@@ -341,7 +341,8 @@ int main(int argc, char** argv) {
             // ---- Input -> acoes (mapeamento em Input.cpp) ----
             glfwPollEvents();
             using Input::Action;
-            if (Input::wasPressed(Action::Quit)) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            // Esc: por agora ainda sai da app (o menu de pausa vem com a maquina de estados).
+            if (Input::wasPressed(Action::Menu)) glfwSetWindowShouldClose(window, GLFW_TRUE);
             if (Input::wasPressed(Action::Help)) Input::printHelp();
             if (Input::wasPressed(Action::Wireframe)) {
                 wireframe = !wireframe;

@@ -44,7 +44,8 @@ const Binding kBindings[] = {
     {Action::ReloadShaders, {GLFW_KEY_R, 0}, 0, "R", "recarregar shaders", "Geral"},
     {Action::TrailDebug, {GLFW_KEY_T, 0}, 0, "T", "debug do trilho (pontos de controlo + curvas)", "Geral"},
     {Action::Help, {GLFW_KEY_H, 0}, 0, "H", "mostrar esta ajuda", "Geral"},
-    {Action::Quit, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "sair", "Geral"},
+    {Action::Menu, {GLFW_KEY_ESCAPE, 0}, 0, "Esc", "pausa (menu) / voltar ao jogo", "Geral"},
+    {Action::Confirm, {GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER}, 0, "Enter", "menu: confirmar (Iniciar trilho)", "Geral"},
     {Action::TrailRenderMode, {GLFW_KEY_M, 0}, 0, "M", "trilho: mascara / fita / ambas", "Extras"},
     {Action::Carve, {GLFW_KEY_G, 0}, 0, "G", "escavar o trilho no terreno", "Extras"},
     {Action::ToggleSkybox, {GLFW_KEY_K, 0}, 0, "K", "skybox on/off (off = fundo liso)", "Extras"},
@@ -59,6 +60,8 @@ glm::vec2 g_mouseDelta(0.0f);
 double g_lastX = 0.0, g_lastY = 0.0, g_lastMouseTime = -1e9;
 bool g_firstMouse = true;  // evita um "salto" na primeira leitura do cursor
 int g_fbW = 1, g_fbH = 1;
+GLFWwindow* g_window = nullptr;
+bool g_captured = true, g_mouseDown = false, g_mouseClicked = false;
 
 void keyCallback(GLFWwindow*, int key, int, int action, int) {
     if (key < 0 || key > GLFW_KEY_LAST) return;  // teclas desconhecidas vem como -1
@@ -78,6 +81,12 @@ void charCallback(GLFWwindow*, unsigned codepoint) {
 }
 
 void cursorCallback(GLFWwindow*, double x, double y) {
+    // Cursor livre (menus): nao mexe na camara.
+    if (!g_captured) {
+        g_lastX = x;
+        g_lastY = y;
+        return;
+    }
     if (g_firstMouse) {
         g_lastX = x;
         g_lastY = y;
@@ -87,6 +96,16 @@ void cursorCallback(GLFWwindow*, double x, double y) {
     g_lastX = x;
     g_lastY = y;
     g_lastMouseTime = glfwGetTime();
+}
+
+void mouseButtonCallback(GLFWwindow*, int button, int action, int) {
+    if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+    if (action == GLFW_PRESS) {
+        g_mouseDown = true;
+        g_mouseClicked = true;
+    } else if (action == GLFW_RELEASE) {
+        g_mouseDown = false;
+    }
 }
 
 // No Retina o framebuffer tem mais pixeis do que a janela (em "pontos"):
@@ -103,6 +122,8 @@ void install(GLFWwindow* window) {
     glfwSetKeyCallback(window, keyCallback);
     glfwSetCharCallback(window, charCallback);
     glfwSetCursorPosCallback(window, cursorCallback);
+    glfwSetMouseButtonCallback(window, mouseButtonCallback);
+    g_window = window;
     glfwSetFramebufferSizeCallback(window, framebufferCallback);
     glfwGetFramebufferSize(window, &g_fbW, &g_fbH);
 
@@ -146,6 +167,42 @@ void printHelp() {
     }
     std::printf("  %-11s olhar (no trilho: relativo a direcao; volta ao centro sozinho)\n", "Rato");
     std::printf("==========================\n\n");
+}
+
+void setCursorCaptured(bool captured) {
+    if (!g_window || captured == g_captured) return;
+    g_captured = captured;
+    glfwSetInputMode(g_window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    g_firstMouse = true;            // sem salto ao voltar a prender
+    g_mouseDelta = glm::vec2(0.0f);
+    g_mouseClicked = false;
+}
+
+bool cursorCaptured() { return g_captured; }
+
+glm::vec2 cursorPos() {
+    if (!g_window) return glm::vec2(-1.0f);
+    double x, y;
+    glfwGetCursorPos(g_window, &x, &y);  // em "pontos" da janela
+    int ww, wh;
+    glfwGetWindowSize(g_window, &ww, &wh);
+    float sx = ww > 0 ? float(g_fbW) / float(ww) : 1.0f, sy = wh > 0 ? float(g_fbH) / float(wh) : 1.0f;
+    return glm::vec2(float(x) * sx, float(y) * sy);
+}
+
+bool mouseDown() { return g_mouseDown; }
+
+bool mouseClicked() {
+    bool c = g_mouseClicked;
+    g_mouseClicked = false;
+    return c;
+}
+
+int keysInGroup(const char* group, KeyHelp* out, int max) {
+    int n = 0;
+    for (const Binding& b : kBindings)
+        if (n < max && std::strcmp(b.group, group) == 0) out[n++] = KeyHelp{b.label, b.help};
+    return n;
 }
 
 int framebufferWidth() { return g_fbW; }

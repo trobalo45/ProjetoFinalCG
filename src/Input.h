@@ -27,7 +27,9 @@ enum class Action {
     // simulacao do trilho
     ToggleCamera, ToggleAutopilot, SpeedUp, SpeedDown, Pause, Restart, ToggleLoop,
     // geral
-    Wireframe, ReloadShaders, TrailDebug, Help, Quit,
+    Wireframe, ReloadShaders, TrailDebug, Help,
+    // menus (Fase 6): Esc abre/fecha a pausa (ja nao sai da app); Enter confirma
+    Menu, Confirm,
     // extras
     TrailRenderMode, Carve, ToggleSkybox, ToggleBob, ToggleView, ToggleBike, ToggleLivery,
     Count
@@ -40,6 +42,23 @@ bool wasPressed(Action a);       // consome o evento
 
 glm::vec2 consumeMouseDelta();   // movimento do rato (pixeis) desde a ultima chamada
 double secondsSinceMouseMoved();
+
+// ---- Rato para a UI (Fase 6) ----
+// Cursor "preso" (jogo: movimento ilimitado para a camara, invisivel) ou
+// livre e visivel (menus). Ao prender de novo, o primeiro delta e ignorado
+// (senao a camara dava um salto do tamanho do movimento feito no menu).
+void setCursorCaptured(bool captured);
+bool cursorCaptured();
+// Posicao do cursor em pixeis do FRAMEBUFFER (Retina: 2x os "pontos" da
+// janela), origem no canto superior esquerdo: as mesmas coordenadas da UI.
+glm::vec2 cursorPos();
+bool mouseDown();                // botao esquerdo em baixo
+bool mouseClicked();             // botao esquerdo carregado desde a ultima chamada (consome)
+
+// Lista de teclas (para o menu inicial): um grupo da tabela, como pares
+// (tecla, descricao). Gerada da mesma tabela que a ajuda (H).
+struct KeyHelp { const char* label; const char* help; };
+int keysInGroup(const char* group, KeyHelp* out, int max);
 
 void printHelp();                // lista de teclas na consola (gerada da tabela)
 
