@@ -12,7 +12,7 @@ antes de cada commit/push. Se mudares algo, atualiza as secções relevantes
 e acrescenta uma entrada no "HISTÓRICO DE ALTERAÇÕES" no fim.
 
 Detalhe técnico (fórmulas, explicações para o relatório): ver NOTAS.md.
-O enunciado vai ficar em docs/enunciado.pdf (AINDA NÃO está no repositório).
+O enunciado está em docs/enunciado.pdf (só local: está no .gitignore).
 
 Última atualização: 28 nov 2026
 
@@ -20,8 +20,9 @@ O enunciado vai ficar em docs/enunciado.pdf (AINDA NÃO está no repositório).
 --------------------------------------------------------------------------
 1. O QUE O ENUNCIADO PEDE
 --------------------------------------------------------------------------
+(Conferido com o PDF; a checklist detalhada está no NOTAS.md.)
 Aplicação OpenGL (3.3+) de visualização/simulação de um trilho de BTT
-sobre um terreno realista. A pasta chama-se BikeTrail e tem 4 módulos
+sobre um terreno realista, com câmara em 1.ª ou 3.ª pessoa. A pasta chama-se BikeTrail e tem 4 módulos
 (secção 2 do enunciado):
   - Camera System  : 1.ª pessoa / câmara que segue o trilho
   - Terrain Engine : heightmap realista
@@ -30,16 +31,21 @@ sobre um terreno realista. A pasta chama-se BikeTrail e tem 4 módulos
 
 Requisitos (secção 3):
   3.1 Câmara: pos = P(t) + up*altura; alvo = P(t + dt); view = glm::lookAt.
+  3.1 (título: "Camera & Bike Physics (The Navigation)").
   3.2 Terreno: dados reais da Beira Interior (DGT, GeoTIFF, é preciso
-      converter) OU um heightmap gerado (PNG em tons de cinzento → grelha
-      X/altura/Z, vertex shader + fragment shader com textura de relva/terra).
+      converter) OU, "the easiest approach", um heightmap gerado (PNG em
+      tons de cinzento, branco = picos → grelha X/altura/Z, vertex shader +
+      fragment shader com textura de relva/terra).
   3.3 Trilho: curva de interpolação P(t), t ∈ [0,1], tangente T(t) = P'(t).
       O professor disponibiliza código: interpolationspline3D.zip
       (http://www.di.ubi.pt/~agomes/cg/projeto/interpolationspline3D.zip).
-      A técnica de desenho do trilho é livre ("trail rendering approaches").
+      A técnica de desenho do trilho é livre ("trail rendering approaches"),
+      mas sugere identificar os triângulos do trilho no heightmap.
 
-Extras sugeridos (secção 4): skybox (cubemap), camera bobbing (seno na
-altura), deteção de colisões (não sair dos limites do trilho).
+Extras sugeridos (secção 4): skybox (cubemap com montanhas e céu), camera
+bobbing (seno de baixa frequência na altura), deteção de colisões
+("bounding box or distance-checking") para não sair do trilho.
+O enunciado NÃO tem prazo nem critérios de avaliação.
 
 Referências (secção 5): OpenGL 4 Shading Language Cookbook, 2.ª e 3.ª ed.
   https://github.com/daw42/glslcookbook
@@ -257,12 +263,11 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 8. PENDENTES / DÚVIDAS EM ABERTO
 --------------------------------------------------------------------------
 [ ] Perguntar ao professor se os compute shaders são obrigatórios.
-[ ] Confirmar o prazo (17 dez?).
+[ ] Confirmar o prazo (17 dez?) e o formato da entrega: o enunciado não os diz.
 [ ] Arranjar o interpolationspline3D.zip e integrar a spline do professor.
 [ ] Registo na DGT e download do MDT da zona Covilhã / Serra da Estrela.
 [ ] Escolher um trilho real de BTT da zona (Wikiloc/Strava) e exportar o GPX.
 [ ] Escolher o modelo .obj da bicicleta.
-[ ] Pôr o enunciado em docs/enunciado.pdf (o repositório é PÚBLICO).
 
 
 --------------------------------------------------------------------------
@@ -311,3 +316,7 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              com as bordas), screenshots passam a JPG (q90) e os PNG antigos
              de docs/ foram convertidos; checklist do enunciado com a
              secção 4 coberta. Push para o GitHub.
+28 nov 2026  Enunciado em docs/enunciado.pdf (fora do git). Checklist do
+             NOTAS.md conferida com o PDF e reescrita pela estrutura do
+             enunciado (pedido vs além do pedido); secção 1 deste ficheiro
+             corrigida.

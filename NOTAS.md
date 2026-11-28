@@ -546,51 +546,70 @@ A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" 
 
 ## Checklist do enunciado
 
-> As descrições dos requisitos foram reconstruídas a partir das indicações dadas em cada fase (não do texto completo do enunciado). Convém confirmá-las com o PDF antes de entregar.
+Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).
 
-### Secção 2: módulos
-| Módulo | Onde | Como se demonstra |
+### Objetivo e secção 1 (introdução)
+| Enunciado | Estado | Onde / notas |
 |---|---|---|
-| Câmara | `src/Camera.{h,cpp}` (`CameraMode`, `followTrail`, `move`/`rotate`, `view`, `projection`) | Tab alterna trilho/livre; título mostra o modo |
-| Terreno | `src/Terrain.{h,cpp}` (`load`, `computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt`) | arranque imprime dimensões/alturas/triângulos; F mostra a malha |
-| Trilho | `src/Trail.{h,cpp}`, `src/Spline.{h,cpp}`, `src/CatmullRomSpline.{h,cpp}`, `src/TrailMask.{h,cpp}` | consola imprime estatísticas; T mostra pontos e curvas |
-| Input | `src/Input.{h,cpp}` (tabela `kBindings`, `isDown`, `wasPressed`, `printHelp`) | H imprime as teclas; nenhuma tecla é tratada fora deste módulo |
+| "provide the students with suited tools to master the GLSL **compute shaders**" | **em aberto** | Só aparece nesta frase; nenhum passo pede compute shaders. O macOS fica no GL 4.1 e os compute shaders são do 4.3. Perguntar ao professor. `Terrain::computeNormals` está isolada para poder passar para um compute shader. |
+| aplicação OpenGL de visualização/simulação: "rendering terrain, drawing paths (the trail), and implementing a camera system (first-person or third-person)" | feito | terreno (Fase 1), trilho (Fase 2), câmara em 1.ª pessoa (Fase 3); a 3.ª pessoa entra na Fase 5 |
 
-### 3.1 Câmara que segue o trilho
-| Requisito | Onde | Como se demonstra |
+### Secção 2: arquitetura ("OpenGL 3.3+", pasta `BikeTrail` com 4 subsistemas)
+| Subsistema (enunciado) | Onde | Como se demonstra |
 |---|---|---|
-| `pos = P(t) + up·h` | `Camera::followTrail` + `Trail::pointAt` (P assente, h = 1,7 m) | `make run` (arranca no trilho); `docs/fase3_*.jpg` |
-| `target = P(t + Δt)` | `Camera::followTrail` (`lookAhead` = 8 m, prolongado no fim) | idem; a câmara antecipa as curvas (`fase3_curva.jpg`) |
-| `lookAt(pos, target, up)` | `Camera::view` (`glm::lookAt`) | idem |
-| velocidade uniforme | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`) | título: distância cresce 5,56 m/s a 20 km/h |
-| suavização independente dos FPS | `Camera::followTrail` (`1 − exp(−dt/τ)`) | medições na secção "Suavização" |
+| OpenGL 3.3+ | contexto 4.1 core, shaders `#version 410 core` | consola no arranque (`OpenGL 4.1 ...`) |
+| "Camera System (First-Person / Camera Follows Trail)" | `src/Camera.{h,cpp}` (`CameraMode`, `followTrail`, `move`/`rotate`, `view`, `projection`) | Tab alterna trilho/livre; título mostra o modo |
+| "Terrain Engine (Realistic heightmap)" | `src/Terrain.{h,cpp}` (`load`, `computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt`) | arranque imprime dimensões/alturas/triângulos; F mostra a malha |
+| "Trail Renderer (Mapping realistic trails onto heightmap beforehand)" | `src/Trail.{h,cpp}`, `src/Spline.{h,cpp}`, `src/CatmullRomSpline.{h,cpp}`, `src/TrailMask.{h,cpp}` | o trilho é calculado e pintado no terreno **antes** do ciclo de render (máscara construída no arranque); T mostra pontos e curvas |
+| "Input Handling (Keyboard/Mouse or Automatic Simulation)" | `src/Input.{h,cpp}` (tabela `kBindings`), `src/Ride.{h,cpp}` (auto/manual) | teclado + rato **e** simulação automática (P alterna); H imprime as teclas |
 
-### 3.2 Terreno a partir de heightmap
-| Requisito | Onde | Como se demonstra |
+### 3.1 "Camera & Bike Physics (The Navigation)"
+| Enunciado | Estado | Onde / como se demonstra |
 |---|---|---|
-| heightmap → malha (PNG 8/16 bits) | `Texture::loadGray`, `Terrain::load` | `make run` / `docs/fase1_terreno.jpg`; F = wireframe |
-| escala configurável (m/px, desnível) | `TerrainConfig` | NOTAS, "Escala e coordenadas" |
-| index buffer | `Terrain::load` (2 triângulos por célula) | F |
-| normais | `Terrain::computeNormals` (diferenças centrais) | iluminação Phong (`shaders/terrain.frag`) |
-| textura | `Texture::loadTexture` + `uTiling` | relva em toda a superfície |
-| consultas de altura/normal | `heightAt`, `surfaceHeightAt`, `normalAt` | câmara assente no chão; câmara livre não atravessa o terreno |
+| "Position: ... `pos = P(t) + up · height`" | feito | `Camera::followTrail` + `Trail::pointAt` (P assente no terreno, height = 1,7 m); `make run`, `docs/fase3_*.jpg` |
+| "LookAt Target: ... `target = P(t + Δt)`" | feito | `Camera::followTrail` (Δ = 8 m de arco, prolongado no fim); `fase3_curva.jpg` |
+| "Matrix Generation: Use `glm::lookAt(cameraPos, cameraTarget, cameraUp)`" | feito | `Camera::view` |
+| (nosso) velocidade uniforme: `t` pelo comprimento de arco | além do pedido | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`); título: +5,56 m/s a 20 km/h |
+| (nosso) suavização do olhar independente dos FPS | além do pedido | `Camera::followTrail` (`1 − e^(−dt/τ)`); medições em "Suavização" |
+| (nosso) "Bike Physics": modo manual com aceleração, travão e atrito | além do pedido | `Ride::update`; P + W/S |
 
-### 3.3 Trilho
-| Requisito | Onde | Como se demonstra |
+### 3.2 "Create the Terrain"
+| Enunciado | Estado | Onde / notas |
 |---|---|---|
-| curva `P(t)`, `t ∈ [0,1]` | `Spline::P`, `CatmullRomSpline::P` | T: curva amarela |
-| tangente `T(t) = P'(t)` | `Spline::T` | (usada na orientação; `Trail::tangentAt` para a câmara) |
-| pontos de controlo de ficheiro | `Trail::load` (`assets/trails/default.txt`) | editar o ficheiro e reiniciar |
-| trilho sobre o relevo | `Trail::drape` (y = `surfaceHeightAt`) | T: curva vermelha (assente) vs amarela (no ar) |
-| **triângulos do trilho identificados no heightmap** | **`TrailMask::build` + `shaders/terrain.frag` (máscara)** | modo por omissão; `docs/fase2_chao.jpg`, `docs/fase3_*.jpg` |
-| integração do código do professor | `Spline` (interface) + `makeSpline` | ver "Curva: interface `Spline`" (pendente: falta o `interpolationspline3D.zip`) |
+| "realistic heightmap terrain around Beira Interior", dados da DGT (GeoTIFF, "must first be preprocessed ... converted to a raw heightmap or a grayscale image") | **pendente (Fase 7)** | plano: MDT da DGT (zona Covilhã / Serra da Estrela) → PNG 16 bits por um script Python; a app já lê PNG de 16 bits, por isso é só trocar o ficheiro |
+| alternativa aceite: "heightmap terrain generator (HTG)" | feito (provisório) | `tools/gen_heightmap.py` (fBm + ridged), `assets/heightmaps/provisorio_1025.png` |
+| "Load a grayscale image (PNG) where white represents peaks and black represents valleys" | feito | `Texture::loadGray` (8 ou 16 bits), `Terrain::load` (`y = valor · maxHeight`) |
+| "Map pixels to a 3D grid vertex buffer (X, Height, Z)" | feito | `Terrain::load`: 1 vértice por píxel, `TerrainConfig` (10 m/px), index buffer com 2 triângulos por célula; F = wireframe |
+| "a simple vertex shader to position them and a fragment shader with a grass or dirt texture" | feito | `shaders/terrain.vert` (MVP), `shaders/terrain.frag` (relva + terra no trilho, Phong); `docs/fase1_terreno.jpg` |
+| (nosso) normais, Phong, consultas de altura | além do pedido | `Terrain::computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt` |
 
-### Secção 4: extras sugeridos (os três cobertos na Fase 4)
-| Extra | Onde | Como se demonstra |
+### 3.3 "Build and Render the Trail"
+| Enunciado | Estado | Onde / notas |
 |---|---|---|
-| **Skybox (cubemap)** | `src/Skybox.{h,cpp}`, `shaders/skybox.{vert,frag}` (Cookbook: `ingredients/skybox`, cap. 5 `scenereflectcube`); cubemap CC0 em `assets/skybox/` (`tools/hdri_to_cubemap.py`); nevoeiro com a cor do horizonte em `terrain.frag`/`trail.frag` | **K** liga/desliga; `docs/fase4_skybox.jpg` vs `docs/fase4_sem_skybox.jpg`; `docs/fase4_skybox_livre.jpg` (o bordo do mapa funde-se com o céu) |
-| **Camera bobbing** (seno na altura) | `Camera::followTrail` (`bob*`): `y += A·sin(φ)`, φ pela distância percorrida, lateral a `φ/2` | **B** liga/desliga, na câmara do trilho a andar; muda com `+`/`-`; extingue-se na pausa (Espaço). Medições em "Extra 2" |
-| **Deteção de colisões** (não sair do trilho) | `Ride::update` (desvio `d`, `|d| > w/2` → colisão), `Trail::pointAt(s, d)`, `Camera::followTrail` | **P** (manual) + **W** + **A/D** até à borda: "COLISÃO!" no título, −30%; **T** mostra as bordas; `docs/fase4_debug_bordas.jpg` |
+| "use an *interpolation curve* to guide a smooth, winding bike trail" | feito | Catmull-Rom centrípeta (interpoladora: passa nos pontos de controlo), `src/CatmullRomSpline.{h,cpp}` |
+| "Math: Calculate positions P(t) where t goes from 0.0 to 1.0 between control points" | feito | `Spline::P(t)`, `t ∈ [0,1]`; T: curva amarela |
+| "Orientation: Calculate the tangent vector T(t) = P'(t) to know which direction the bike or camera is facing" | feito | `Spline::T` (e `Trail::tangentAt` no trilho assente): orienta a câmara, a fita e a direção lateral das colisões (e a bicicleta, Fase 5) |
+| "tentative code ... `interpolationspline3D.zip`" | **pendente** | a interface `Spline` + `makeSpline()` estão prontas para a receber (ver "Curva: interface `Spline`"); falta o zip |
+| técnica de desenho do trilho livre ("trail rendering approaches") | feito | máscara (principal) e fita (extra), comparadas em "Máscara vs fita" |
+| "by using a pre-generated heightmap terrain ... you can easily identify the triangles of each trail" | feito | **`TrailMask::build` + `terrain.frag`**: os triângulos do trilho são os do próprio terreno, marcados pela máscara; `docs/fase2_chao.jpg` |
+| (nosso) pontos de controlo num ficheiro, trilho assente no relevo, estatísticas | além do pedido | `Trail::load`, `Trail::drape`, `Trail::printStats` |
+
+### Secção 4: "Features to Expand Your App" (os três cobertos na Fase 4)
+| Enunciado | Onde | Como se demonstra |
+|---|---|---|
+| "**Skybox**: Add a 360-degree background environment (mountains, sky) using a cubemap texture" | `src/Skybox.{h,cpp}`, `shaders/skybox.{vert,frag}` (Cookbook: `ingredients/skybox`, cap. 5 `scenereflectcube`); cubemap CC0 com montanhas em `assets/skybox/` (`tools/hdri_to_cubemap.py`); nevoeiro com a cor do horizonte | **K**; `docs/fase4_skybox.jpg` vs `docs/fase4_sem_skybox.jpg`; `docs/fase4_skybox_livre.jpg` |
+| "**First-Person Camera Bobbing**: Implement a low-frequency sine-wave offset on the camera height property (Y-axis)" | `Camera::followTrail` (`bob*`): `y += A·sin(φ)`, φ pela distância percorrida (2,6 Hz a 20 km/h); (nosso) balanço lateral a `φ/2` | **B**, na câmara do trilho a andar; medições em "Extra 2" |
+| "**Collision Detection**: Use basic bounding box or distance-checking algorithms to prevent the user from straying off the trail boundaries" | verificação de distância: `Ride::update` (`|d| > w/2`), `Trail::pointAt(s, d)` | **P** (manual) + **W** + **A/D** até à borda: "COLISÃO!" no título; **T** mostra as bordas; `docs/fase4_debug_bordas.jpg` |
+
+### Secção 5: código de referência
+| Enunciado | Estado | Onde |
+|---|---|---|
+| "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"). A 2.ª edição (`daw42/glslcookbook`) ainda não foi usada. |
+
+### O que o enunciado **não** diz (para não assumir)
+- Não tem prazo de entrega nem critérios de avaliação.
+- Não pede bicicleta 3D, HUD/minimapa nem 3.ª pessoa como requisito (a introdução só refere "first-person or third-person"); são extras.
+- Não fixa o formato da entrega (relatório, defesa); confirmar com o professor.
 
 ## Extras já feitos
 | Extra | Onde | Tecla / opção |
