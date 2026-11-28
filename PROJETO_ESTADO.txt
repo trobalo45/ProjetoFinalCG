@@ -154,6 +154,10 @@ BikeTrail/
   faixa do horizonte do céu passa para essa mesma cor → o terreno distante
   funde-se com o céu sem linha. O terreno também desvanece nos últimos
   1,5 km antes do bordo do mapa. Sem skybox (K) volta a cor lisa antiga.
+- Camera bobbing (Fase 4): y += 2,5 cm·sin(φ) e lado 1,2 cm·sin(φ/2); a
+  fase avança com a DISTÂNCIA (2π a cada 2,1 m), por isso a frequência
+  acompanha a velocidade; a amplitude vai suavemente a 0 parado/em pausa.
+  Só mexe na posição (o olhar suavizado da Fase 3 fica igual: medido).
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -174,6 +178,7 @@ L          loop no fim do trilho
 WASD+rato  mover na câmara livre; Shift = 6x; E/Q subir/descer
 M          fita / máscara / ambas (extra)
 K          skybox on/off (off = fundo liso)
+B          camera bobbing on/off (câmara do trilho)
 T          debug: pontos de controlo, curva, trilho assente
 G          escavar o terreno ao longo do trilho (extra)
 F          wireframe
@@ -192,17 +197,19 @@ FEITO
       → PARTE OBRIGATÓRIA COMPLETA (falta integrar a spline do professor)
   [x] Extras já feitos: nevoeiro, MSAA 4x, fita + tecla M, escavar (G)
   [x] Fase 4, extra 1 — skybox (K), integrada com o nevoeiro
+  [x] Fase 4, extra 2 — camera bobbing (B)
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
       P, +/-, Espaço, Backspace, L, H, M, T, G, F, R, título da janela)
   [ ] K (skybox) a rodar o rato 360° no trilho e na câmara livre: sem
       costuras entre faces, sem linha entre terreno e céu
+  [ ] B (bobbing) a várias velocidades (+/-), pausa e manual: sensação
+      do ritmo e se 2,5 cm é a amplitude certa
 
 PRÓXIMO
-  [ ] Fase 4 — faltam 2 extras do enunciado, um commit por extra:
-      camera bobbing (B), colisões com os limites do trilho
-      (A/D desviam no modo manual)
+  [ ] Fase 4 — falta 1 extra do enunciado: colisões com os limites do
+      trilho (A/D desviam no modo manual)
 
 
 --------------------------------------------------------------------------
@@ -279,3 +286,6 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              do Cookbook), tecla K e opção --no-sky. Nevoeiro com a cor do
              horizonte da skybox e desvanecimento no bordo do mapa.
              docs/enunciado.pdf e *.hdr acrescentados ao .gitignore.
+28 nov 2026  Fase 4, extra 2: camera bobbing (tecla B), fase pela distância
+             percorrida, amplitude suave a zero em pausa. Verificado que a
+             orientação da câmara não muda (o tremor da Fase 3 não volta).

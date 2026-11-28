@@ -461,6 +461,32 @@ O `.hdr` original (25 MB) não vai para o git (`*.hdr` está no `.gitignore`).
 - **Unidade de textura**: o cubemap fica sempre na unidade 3, e `uSkyTex = 3` é definido mesmo com a skybox desligada. No macOS, um `samplerCube` e um `sampler2D` na mesma unidade (a 0, por omissão) fazem o draw falhar com `GL_INVALID_OPERATION`.
 - Opção `--no-sky` (como a tecla K) para os screenshots.
 
+### Extra 2: camera bobbing, tecla B
+
+**Ficheiros**: `Camera::followTrail` (`src/Camera.{h,cpp}`), parâmetros `bob*` da `Camera`; `main.cpp` passa a velocidade (0 em pausa ou no fim). **Receita do Cookbook**: nenhuma (é lógica de câmara no CPU; o Cookbook não tem câmaras de 1.ª pessoa). Só existe na câmara do trilho.
+
+**Oscilação**:
+```
+y    += A  · g · sin(φ)        A  = 2,5 cm    (2× por pedalada: o impulso de cada perna)
+lado += A_l · g · sin(φ/2)     A_l = 1,2 cm   (1× por pedalada: balanço do corpo, a metade da frequência)
+φ    ← (φ + 2π · |Δs| / λ) mod 4π,   λ = 2,1 m
+```
+- **A fase avança com a distância, não com o tempo.** Assim a frequência acompanha a velocidade, como a cadência de pedalada. λ = 2,1 m corresponde a meia pedalada com uma relação que avança 4,2 m por volta dos pedais (a 20 km/h dá 79 rpm, uma cadência normal). Usa-se `|Δs|` para também oscilar em marcha-atrás. `mod 4π` (e não 2π) mantém `sin(φ/2)` contínuo.
+- **Lado** = perpendicular horizontal à direção **suavizada** do trilho (`cross((d.x,0,d.z), up)`), e não à direção do olhar. Olhar para o lado com o rato não roda o eixo do balanço.
+- **Amplitude**: `g` segue o alvo `clamp(|v| / 3 m/s, 0, 1)` (0 em pausa, no fim ou com B desligado) com o mesmo filtro exponencial do olhar, `g += (alvo − g)·(1 − e^(−dt/0,3 s))`. Parado, a fase congela e `g` decai: o offset vai a zero sem saltos, ao mesmo ritmo a 30 e a 144 FPS. Abaixo de 3 m/s (~11 km/h) a amplitude é proporcional à velocidade.
+- Quando `s` salta (Backspace, loop, `--follow`, Tab), a fase não avança nesse frame, tal como a suavização faz "snap".
+
+**Não reintroduz o tremor da Fase 3**: o olhar (`front`) é calculado a partir da posição **sem** bobbing e só depois se soma o offset à posição. A `view = lookAt(pos, pos + front, up)` sofre uma translação pura, e a direção suavizada é exatamente a mesma. Medido com um programa de teste ligado aos objetos da aplicação (trilho todo, 60 FPS, 20 km/h):
+
+| | pitch: acel. angular p99 | máximo | `front` (bob on − off) |
+|---|---|---|---|
+| sem bobbing | 8,3 °/s² | 35,5 °/s² | — |
+| com bobbing | 8,3 °/s² | 35,5 °/s² | diferença máxima = **0** |
+
+Frequência vertical medida (cruzamentos de zero): **1,33 / 2,61 / 5,28 Hz** a 10 / 20 / 40 km/h (previsto `v/λ`: 1,32 / 2,65 / 5,29). Pausa a meio de uma oscilação: o offset vertical fica em 4,5 mm ao fim de 0,5 s e em 0,03 mm ao fim de 2 s, com a mesma curva a 30, 60 e 144 FPS. Deslocamento máximo da câmara: 2,65 cm.
+
+- O bobbing muda a posição em ±2,5 cm, o que é pouco comparado com o "balanço" real ao passar as arestas do terreno (ver Fase 3). Sente-se sobretudo como ritmo, e não tanto como amplitude. Os screenshots (`--follow`) estão em pausa, por isso `g = 0` e são deterministas.
+
 ---
 
 ## Checklist do enunciado

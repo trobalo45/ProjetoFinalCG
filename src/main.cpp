@@ -321,6 +321,10 @@ int main(int argc, char** argv) {
             }
             if (Input::wasPressed(Action::TrailDebug)) showDebug = !showDebug;
             if (Input::wasPressed(Action::Carve)) toggleCarve(terrain, trail);
+            if (Input::wasPressed(Action::ToggleBob)) {
+                camera.bobEnabled = !camera.bobEnabled;
+                std::printf("Camera bobbing %s\n", camera.bobEnabled ? "ligado" : "desligado");
+            }
             if (Input::wasPressed(Action::ToggleSkybox) && skybox.loaded()) {
                 showSky = !showSky;
                 std::printf("Skybox %s\n", showSky ? "ligada" : "desligada (fundo liso)");
@@ -354,7 +358,9 @@ int main(int argc, char** argv) {
             glm::vec2 md = Input::consumeMouseDelta();
             if (shot != Shot::None) md = glm::vec2(0.0f);  // screenshots: imagem determinista
             if (onTrail) {
-                camera.followTrail(trail, ride.s, dt, md, Input::secondsSinceMouseMoved());
+                // Em pausa (ou no fim) o bobbing tem de se extinguir: velocidade 0.
+                float rideSpeed = ride.paused || ride.finished ? 0.0f : ride.speed;
+                camera.followTrail(trail, ride.s, dt, md, Input::secondsSinceMouseMoved(), rideSpeed);
             } else {
                 float fwd = float(Input::isDown(Action::Forward)) - float(Input::isDown(Action::Back));
                 float right = float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left));

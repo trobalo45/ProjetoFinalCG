@@ -44,7 +44,9 @@ public:
     //   view   = lookAt(pos, target, up), com a direcao suavizada no tempo
     //            (ver .cpp) e o desvio da "cabeca" (rato).
     // mouseDelta: pixeis desde o ultimo frame; mouseIdle: segundos sem mexer o rato.
-    void followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle);
+    // speed: velocidade do ciclista (m/s; 0 em pausa), so para a amplitude do bobbing.
+    void followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle,
+                     float speed);
     void resetHead() { headYaw_ = headPitch_ = 0.0f; }
 
     // Virar a camara para um ponto (calcula yaw/pitch a partir da direcao).
@@ -73,6 +75,20 @@ public:
     float headReturnDelay = 1.5f;  // s sem mexer o rato ate a cabeca voltar
     float headReturnTime = 0.35f;  // s, constante de tempo do regresso (exponencial)
 
+    // Camera bobbing (Fase 4, extra 2): so na camara do trilho. Mexe so na
+    // POSICAO (depois de calculada a direcao), nunca no olhar suavizado.
+    //   y   += A * g * sin(phi)          (2 vezes por pedalada: cada perna)
+    //   lado = A_l * g * sin(phi / 2)    (1 vez por pedalada: balanco do corpo)
+    // phi avanca com a DISTANCIA (2*pi a cada bobStride metros), por isso a
+    // frequencia acompanha a velocidade; g -> 0 suavemente quando para.
+    bool bobEnabled = true;
+    float bobAmplitude = 0.025f;     // m (vertical)
+    float bobSideAmplitude = 0.012f; // m (lateral)
+    float bobStride = 2.1f;          // m por oscilacao vertical (meia pedalada; 4.2 m por pedalada)
+    float bobFullSpeed = 3.0f;       // m/s a partir dos quais a amplitude e total
+    float bobFadeTime = 0.3f;        // s, constante de tempo de g (exponencial)
+    float bobGain() const { return bobGain_; }
+
     // near/far: dependem do modo (ver setMode e NOTAS.md, "near/far").
     float nearPlane = 1.0f;
     float farPlane = 20000.0f;
@@ -88,4 +104,6 @@ private:
     glm::vec3 smoothDir_{0, 0, -1};            // direcao do olhar suavizada
     bool followInit_ = false;
     float lastS_ = 0.0f;
+    float bobPhase_ = 0.0f;  // rad, em [0, 4*pi) (o lateral usa phi/2)
+    float bobGain_ = 0.0f;   // 0..1
 };

@@ -57,8 +57,12 @@ static glm::vec3 trailPointExtended(const Trail& trail, float x) {
     return trail.pointAt(L) + trail.tangentAt(L) * (x - L);
 }
 
-void Camera::followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle) {
+void Camera::followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle,
+                         float speed) {
     const glm::vec3 up(0, 1, 0);
+    // s "saltou" (inicio, Backspace, loop, --follow, Tab): sem suavizacao nem bobbing neste frame.
+    const bool jumped = !followInit_ || std::fabs(s - lastS_) > 5.0f || dt > 0.5f;
+    const float ds = jumped ? 0.0f : s - lastS_;
 
     // Posicao: o trilho ASSENTE (altura exata dos triangulos) + altura dos olhos.
     // E a formula do enunciado, pos = P(t) + up*h, com t = tFromDistance(s).
@@ -82,7 +86,7 @@ void Camera::followTrail(const Trail& trail, float s, float dt, const glm::vec2&
     // do alvo (varios pontos a frente) quase nao ajudava, porque os saltos vem
     // sobretudo da POSICAO da camara a passar as arestas, nao do alvo.
     // "Snap" (sem suavizar) quando s salta: inicio, Backspace, loop, --follow, Tab.
-    if (!followInit_ || std::fabs(s - lastS_) > 5.0f || dt > 0.5f) {
+    if (jumped) {
         smoothDir_ = rawDir;
         followInit_ = true;
     } else {
@@ -109,6 +113,27 @@ void Camera::followTrail(const Trail& trail, float s, float dt, const glm::vec2&
     yaw_ = baseYaw + headYaw_;
     pitch_ = std::clamp(basePitch + headPitch_, -89.0f, 89.0f);
     updateVectors();
+
+    // ---- Camera bobbing ----
+    // Fase: avanca com a distancia percorrida (|ds|, tambem em marcha-atras),
+    // nao com o tempo. A 20 km/h: 5.56 / 2.1 = 2.6 Hz vertical, 1.3 Hz lateral;
+    // a 40 km/h o dobro. Parado, a fase congela.
+    const float twoPi = 6.28318531f;
+    bobPhase_ = std::fmod(bobPhase_ + twoPi * std::fabs(ds) / bobStride, 2.0f * twoPi);
+    // Amplitude: g segue o alvo (|v| / bobFullSpeed, ou 0 em pausa/desligado)
+    // com o mesmo filtro exponencial do olhar -> sem saltos ao parar, ao
+    // arrancar ou ao carregar em B, e independente dos FPS.
+    float gTarget = bobEnabled ? std::clamp(std::fabs(speed) / bobFullSpeed, 0.0f, 1.0f) : 0.0f;
+    bobGain_ += (gTarget - bobGain_) * (1.0f - std::exp(-dt / bobFadeTime));
+    // Lado: perpendicular HORIZONTAL a direcao suavizada (nao a do rato, para
+    // olhar para o lado nao mudar o eixo do balanco).
+    glm::vec3 side = glm::cross(glm::vec3(smoothDir_.x, 0.0f, smoothDir_.z), up);
+    side = glm::dot(side, side) > 1e-8f ? glm::normalize(side) : glm::vec3(1, 0, 0);
+    // So a POSICAO muda: a direcao (front_) ja foi calculada a partir da posicao
+    // sem bobbing, por isso o olhar suavizado e exatamente o mesmo da Fase 3 e o
+    // tremor resolvido la nao volta. A view = lookAt(pos, pos + front) e uma translacao pura.
+    pos_ += up * (bobAmplitude * bobGain_ * std::sin(bobPhase_))
+          + side * (bobSideAmplitude * bobGain_ * std::sin(0.5f * bobPhase_));
 }
 
 // ------------------------------------------------------------------ comum
