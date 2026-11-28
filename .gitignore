@@ -1,0 +1,9 @@
+# Repositorio de referencia do Cookbook (so consulta, fora do build)
+third_party_ref/
+# Build
+build/
+biketrail
+# Ambiente Python local
+tools/.venv/
+__pycache__/
+.DS_Store

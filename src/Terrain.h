@@ -1,0 +1,66 @@
+/*
+ * Terrain - converte um heightmap (PNG 8/16 bits) numa malha de triangulos.
+ *
+ * Sistema de coordenadas (mundo, em metros):
+ *   - Y para cima (altura);
+ *   - o terreno fica centrado na origem em XZ: x em [-width/2, width/2],
+ *     z em [-depth/2, depth/2];
+ *   - o pixel (col, row) da imagem corresponde a x = minX + col*mpp,
+ *     z = minZ + row*mpp (linha 0 da imagem = norte = z minimo).
+ *
+ * Alem da malha para a GPU, guarda uma copia das alturas e normais no CPU,
+ * porque o trilho e a camara vao precisar de consultar o terreno
+ * (heightAt / normalAt) sem ler nada de volta da GPU.
+ */
+#pragma once
+
+#include "TriangleMesh.h"
+
+#include <glm/glm.hpp>
+#include <string>
+#include <vector>
+
+struct TerrainConfig {
+    float metersPerPixel = 10.0f;  // distancia horizontal entre pixeis (resolucao do MDT)
+    float maxHeight = 1000.0f;     // desnivel: branco (1.0) -> maxHeight, preto (0.0) -> 0
+};
+
+class Terrain : public TriangleMesh {
+public:
+    // Carrega o heightmap e cria os buffers na GPU. Devolve false se falhar.
+    bool load(const std::string& heightmapPath, const TerrainConfig& cfg);
+
+    // Altura (m) num ponto qualquer do mundo, com interpolacao bilinear entre
+    // os 4 pixeis vizinhos. Fora do terreno faz clamp ao bordo.
+    float heightAt(float x, float z) const;
+
+    // Normal (unitaria) num ponto qualquer, interpolada bilinearmente a partir
+    // das normais dos vertices (as mesmas que se usam na iluminacao).
+    glm::vec3 normalAt(float x, float z) const;
+
+    bool contains(float x, float z) const;
+
+    int gridWidth() const { return w_; }   // numero de vertices em X
+    int gridHeight() const { return h_; }  // numero de vertices em Z
+    float width() const { return (w_ - 1) * cfg_.metersPerPixel; }   // metros em X
+    float depth() const { return (h_ - 1) * cfg_.metersPerPixel; }   // metros em Z
+    float minX() const { return -0.5f * width(); }
+    float minZ() const { return -0.5f * depth(); }
+    float minHeight() const { return minH_; }
+    float maxHeight() const { return maxH_; }
+    const TerrainConfig& config() const { return cfg_; }
+
+private:
+    // Normais por diferencas centrais sobre a grelha de alturas. Isolada numa
+    // funcao para, numa maquina com GL >= 4.3, poder passar para um compute shader.
+    void computeNormals();
+
+    float heightAtGrid(int col, int row) const;      // com clamp aos bordos
+    glm::vec3 normalAtGrid(int col, int row) const;  // com clamp aos bordos
+
+    TerrainConfig cfg_;
+    int w_ = 0, h_ = 0;
+    float minH_ = 0.0f, maxH_ = 0.0f;
+    std::vector<float> heights_;       // w_*h_ alturas em metros (linha a linha)
+    std::vector<glm::vec3> normals_;   // w_*h_ normais unitarias
+};
