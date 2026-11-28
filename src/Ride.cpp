@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-void Ride::update(float dt, bool throttle, bool brake, float L) {
+void Ride::update(float dt, bool throttle, bool brake, float steer, float L, float halfWidth) {
+    collided = false;
     if (paused || L <= 0.0f) return;
 
     if (drive == Drive::Auto) {
@@ -19,6 +20,40 @@ void Ride::update(float dt, bool throttle, bool brake, float L) {
         float f = (rollFriction + airDrag * speed * speed) * dt;
         speed = std::fabs(speed) <= f ? 0.0f : speed - std::copysign(f, speed);
         speed = std::clamp(speed, -maxReverse, maxSpeed);
+    }
+
+    // ---- Desvio lateral ----
+    if (drive == Drive::Auto) {
+        // O piloto automatico segue o eixo (d = 0). Volta suavemente, para nao
+        // haver um salto lateral ao passar de manual para auto.
+        latVel = 0.0f;
+        lateral *= std::exp(-dt / autoReturnTau);
+    } else {
+        // A velocidade lateral possivel cresce com a velocidade (parado nao se
+        // anda de lado); latVel segue o alvo com inercia (filtro exponencial).
+        // Depois de bater, durante recoverTime o ciclista nao controla (o
+        // ressalto leva-o para dentro); sem isto, com D mantido, batia a cada 0.15 s.
+        recover = std::max(0.0f, recover - dt);
+        if (recover > 0.0f) steer = 0.0f;
+        float target = std::clamp(steer, -1.0f, 1.0f) * std::min(steerRate * std::fabs(speed), maxLatSpeed);
+        // Integracao EXATA do filtro de 1a ordem (v -> alvo com constante tau):
+        //   v(dt) = alvo + (v0 - alvo) e^(-dt/tau)
+        //   d(dt) = d0 + alvo dt + (v0 - alvo) tau (1 - e^(-dt/tau))
+        // Com Euler (d += v dt) o desvio dependia ~4% dos FPS (30 vs 144).
+        float e = std::exp(-dt / latTau);
+        lateral += target * dt + (latVel - target) * latTau * (1.0f - e);
+        latVel = target + (latVel - target) * e;
+        // Colisao por verificacao de distancia: |d| e a distancia ao eixo
+        // (d e medido ao longo da normal horizontal ao eixo; ver NOTAS.md).
+        if (std::fabs(lateral) > halfWidth) {
+            float side = std::copysign(1.0f, lateral);
+            lateral = side * halfWidth;           // nao sai do trilho
+            latVel = -side * bounceSpeed;         // ressalto para dentro
+            speed *= 1.0f - collisionSpeedLoss;   // perde 30% da velocidade
+            recover = recoverTime;
+            collided = true;
+            ++collisions;
+        }
     }
 
     s += speed * dt;
@@ -42,6 +77,7 @@ void Ride::update(float dt, bool throttle, bool brake, float L) {
 void Ride::restart() {
     s = 0.0f;
     finished = false;
+    lateral = latVel = recover = 0.0f;
     if (drive == Drive::Manual) speed = 0.0f;
 }
 

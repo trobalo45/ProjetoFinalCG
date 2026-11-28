@@ -20,6 +20,7 @@
 #include <glm/glm.hpp>
 
 class Trail;
+class Ride;
 
 enum class CameraMode { Free, FollowTrail, ThirdPerson, TopDown };
 
@@ -44,9 +45,10 @@ public:
     //   view   = lookAt(pos, target, up), com a direcao suavizada no tempo
     //            (ver .cpp) e o desvio da "cabeca" (rato).
     // mouseDelta: pixeis desde o ultimo frame; mouseIdle: segundos sem mexer o rato.
-    // speed: velocidade do ciclista (m/s; 0 em pausa), so para a amplitude do bobbing.
-    void followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle,
-                     float speed);
+    // ride: s, velocidade (amplitude do bobbing; 0 em pausa/fim) e desvio
+    // lateral d (a camara fica em P(s) + B*d, com a altura do terreno nesse ponto).
+    void followTrail(const Trail& trail, const Ride& ride, float dt, const glm::vec2& mouseDelta,
+                     double mouseIdle);
     void resetHead() { headYaw_ = headPitch_ = 0.0f; }
 
     // Virar a camara para um ponto (calcula yaw/pitch a partir da direcao).

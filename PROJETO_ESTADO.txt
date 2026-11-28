@@ -62,7 +62,8 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits)
 - Screenshots:         make screenshots   (gera as imagens em docs/)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
-                       --debug, --carve, --no-sky, --screenshot[-top|-ground] f.png
+                       --debug, --carve, --no-sky, --lateral <m>,
+                       --screenshot[-top|-ground] f.png
 - Ferramentas Python (tools/): criar o venv com
     python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements.txt
   depois: make heightmap (gera o terreno) e make trail (gera o trilho).
@@ -158,6 +159,12 @@ BikeTrail/
   fase avança com a DISTÂNCIA (2π a cada 2,1 m), por isso a frequência
   acompanha a velocidade; a amplitude vai suavemente a 0 parado/em pausa.
   Só mexe na posição (o olhar suavizado da Fase 3 fica igual: medido).
+- Colisões (Fase 4): em manual, A/D desviam o ciclista d metros para o
+  lado do eixo (com inércia); |d| > meia largura (1 m; 0,75 m só com a
+  fita) → bate: d limitado, -30% de velocidade, ressalto para dentro,
+  0,35 s sem controlo. Distância ao eixo = |d| pela curva (exata e com
+  sinal; a máscara erra até 0,6 m). Câmara à altura do terreno no ponto
+  desviado. Em auto, d volta a 0.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -175,11 +182,13 @@ Rato       olhar à volta (na câmara do trilho volta ao centro sozinho)
 Espaço     pausa
 Backspace  voltar ao início do trilho
 L          loop no fim do trilho
+A / D      (manual, câmara do trilho) desviar para a esquerda / direita
 WASD+rato  mover na câmara livre; Shift = 6x; E/Q subir/descer
 M          fita / máscara / ambas (extra)
 K          skybox on/off (off = fundo liso)
 B          camera bobbing on/off (câmara do trilho)
-T          debug: pontos de controlo, curva, trilho assente
+T          debug: pontos de controlo, curva, trilho assente, bordas do
+           trilho (ciano) e ciclista (ponto branco)
 G          escavar o terreno ao longo do trilho (extra)
 F          wireframe
 R          recarregar shaders
@@ -198,6 +207,8 @@ FEITO
   [x] Extras já feitos: nevoeiro, MSAA 4x, fita + tecla M, escavar (G)
   [x] Fase 4, extra 1 — skybox (K), integrada com o nevoeiro
   [x] Fase 4, extra 2 — camera bobbing (B)
+  [x] Fase 4, extra 3 — colisões com os limites do trilho (A/D em manual)
+      → SECÇÃO 4 DO ENUNCIADO COMPLETA
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -206,10 +217,11 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       costuras entre faces, sem linha entre terreno e céu
   [ ] B (bobbing) a várias velocidades (+/-), pausa e manual: sensação
       do ritmo e se 2,5 cm é a amplitude certa
+  [ ] A/D em manual: sensação da inércia, bater nas bordas (título
+      "COLISÃO!", -30%), A/D na câmara livre continuam a mover a câmara
 
 PRÓXIMO
-  [ ] Fase 4 — falta 1 extra do enunciado: colisões com os limites do
-      trilho (A/D desviam no modo manual)
+  [ ] Fase 5 — bicicleta em .obj (ver plano)
 
 
 --------------------------------------------------------------------------
@@ -289,3 +301,8 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 28 nov 2026  Fase 4, extra 2: camera bobbing (tecla B), fase pela distância
              percorrida, amplitude suave a zero em pausa. Verificado que a
              orientação da câmara não muda (o tremor da Fase 3 não volta).
+28 nov 2026  Fase 4, extra 3: colisões com os limites do trilho. Desvio
+             lateral com A/D no modo manual (inércia), colisão por
+             distância ao eixo (|d| pela curva), ressalto e perda de 30%
+             de velocidade, "COLISÃO!" no título, bordas no debug (T),
+             opção --lateral.

@@ -487,6 +487,53 @@ Frequência vertical medida (cruzamentos de zero): **1,33 / 2,61 / 5,28 Hz** a 1
 
 - O bobbing muda a posição em ±2,5 cm, o que é pouco comparado com o "balanço" real ao passar as arestas do terreno (ver Fase 3). Sente-se sobretudo como ritmo, e não tanto como amplitude. Os screenshots (`--follow`) estão em pausa, por isso `g = 0` e são deterministas.
 
+### Extra 3: deteção de colisões (limites do trilho), A/D no modo manual
+
+**Ficheiros**: `src/Ride.{h,cpp}` (desvio lateral, inércia, colisão), `Trail::rightAt` / `Trail::pointAt(s, d)`, `Camera::followTrail` (recebe o `Ride`), bordas no debug (`Trail::buildDebugGeometry`, `renderDebug`), título e opção `--lateral` em `main.cpp`. **Receita do Cookbook**: nenhuma (é física/lógica no CPU). Reutiliza-se a técnica de distância ponto–segmento da `TrailMask` (Fase 2) só para **validar** a escolha (ver abaixo).
+
+**Desvio lateral `d`** (metros para a direita do eixo, ao longo de `B = normalize(T × up) = normalize(−T.z, 0, T.x)`, horizontal):
+```
+v_alvo = steer · min(0,3·|v|, 1,5 m/s)          steer = D − A ∈ {−1, 0, 1}
+v_d(dt) = v_alvo + (v_d − v_alvo)·e^(−dt/τ)                               τ = 0,25 s (inércia)
+d(dt)   = d + v_alvo·dt + (v_d − v_alvo)·τ·(1 − e^(−dt/τ))                (integral exato)
+```
+- A velocidade lateral possível é proporcional à velocidade: parado não se anda de lado, e a 20 km/h desvia-se no máximo `atan(0,3)` ≈ 17°.
+- **Inércia**: `v_d` segue o alvo com um filtro de 1.ª ordem. Ao largar a tecla, ainda desliza ~`v_d·τ` (vários cm) e depois mantém a linha (o `d` não volta sozinho ao eixo no modo manual).
+- **Integral exato** do filtro, e não Euler (`d += v_d·dt`): com Euler, o desvio ao fim de 0,5 s com D variava 4% entre 30 e 144 FPS. Agora mede **0,4214 / 0,4215 / 0,4216 m** a 30 / 60 / 144 FPS.
+- **Modo automático**: o ciclista segue o eixo, `d ← d·e^(−dt/0,5 s)` e `v_d = 0`. Volta ao eixo suavemente ao passar de manual para auto (0,31 m → 0,12 m → 0,02 m ao fim de 0,5 / 1 / 2 s, a partir de 0,85 m), em vez de saltar 1 m de lado.
+
+**Colisão** (verificação de distância, como o enunciado sugere): o trilho tem meia largura `w/2` = **1,0 m** (a da máscara; **0,75 m** se só a fita estiver visível, tecla M). Em cada `update`:
+```
+se |d| > w/2:   d   = sinal(d)·w/2            (não sai do trilho)
+                v_d = −sinal(d)·0,6 m/s       (ressalto para dentro)
+                v  *= 0,7                     (perde 30% da velocidade)
+                durante 0,35 s, A/D não contam (recuperar o equilíbrio)
+```
+O tempo de recuperação existe porque, sem ele, com D mantido o ressalto era anulado logo e batia-se a cada ~0,15 s: 7 colisões em 3 s, de 41 a 2,7 km/h. Com recuperação são 4 colisões em 3 s, separadas ~0,6 s (41 → 27 → 19 → 13 → 9 km/h). Continua a penalizar quem força a borda, mas sente-se como uma série de toques e não como uma vibração.
+
+**Distância ao eixo: pela curva, não pela máscara.** Por construção, o ciclista está em `P(s) + B·d`, com `B` perpendicular à tangente em `s`. Logo, a distância ao eixo é `|d|`, desde que `|d|` seja menor do que o raio de curvatura (a curva mais apertada tem ~38 m de raio, contra 1 m de meia largura). É exata, tem sinal (diz de que lado se bateu, o que é preciso para o ressalto) e custa O(1). Comparou-se com a alternativa, ler o campo de distâncias da `TrailMask` no CPU (`glGetTexImage` da textura 8192² e a mesma bilinear da GPU), em 3000 pontos aleatórios com `d ∈ [−1,5; 1,5]` m. Referência: distância exata (força bruta) à polilinha do trilho assente.
+
+| | mediana | p99 | máximo | dentro/fora errado (borda a 1 m) |
+|---|---|---|---|---|
+| `|d|` (curva) | 0,000 m | 0,002 m | 0,005 m | 0 |
+| máscara (todos os pontos) | 0,012 m | 0,52 m | 0,59 m | 18 / 3000 |
+| máscara (só perto da borda, `|d|` ≈ 1 m) | 0,006 m | 0,053 m | 0,068 m | — |
+
+A máscara foi feita para **pintar** (1,25 m/texel, 3 cm por nível, e o "bico" da distância sem sinal no eixo dá até meio texel de erro). Chega para o shader, mas para uma colisão classificava mal 0,6% dos pontos e não tem sinal. Ficou a curva.
+
+**Altura da câmara no ponto desviado**: `Trail::pointAt(s, d)` = `P(s) + B·d`, com `y = surfaceHeightAt(x, z)` **desse** ponto, e não a altura do eixo. Verificado em `s` = 3572 m, `d` = +1 m: câmara a 287,156 m = terreno desviado 285,456 + 1,7 (o eixo está a 285,594). No trilho todo, a diferença de altura entre o eixo e `d` = 1 m chega a 0,51 m (encostas laterais).
+
+**O olhar acompanha o desvio**: o alvo é desviado pelo `d` **previsto** daqui a Δs, `d + Δs·clamp(v_d/|v|, ±0,3)`. Ao desviar, a vista vira um pouco para onde se vai; com `v_d = 0`, a direção é paralela ao trilho. Continua a passar pela suavização exponencial da Fase 3. No modo automático (`d = 0`, `v_d = 0`) a câmara é exatamente a da Fase 3.
+
+**A/D sem conflito com a câmara livre**: `steer` só é lido com a câmara do trilho (`onTrail ? D − A : 0`), tal como o W/S. Na câmara livre, A/D movem a câmara e o `Ride` não recebe nada. No modo automático, A/D são ignorados (a física lateral só existe em manual). Na ajuda (H), A/D aparecem no grupo "Trilho" com os dois significados.
+
+**Debug (T)**: as duas bordas a ciano (`pointAt(s, ±w/2)` a cada 1 m, 5 cm acima do chão; a 20 cm ficavam desalinhadas da pintura por paralaxe, vistas de 1,7 m) e o ciclista como ponto branco. As bordas usam a mesma meia largura da colisão (mudam com M). Ver `docs/fase4_debug_bordas.jpg`.
+
+**Título**: em manual mostra `d +0.42 m`. Ao bater aparece `COLISÃO!` durante 0,5 s: o título é atualizado logo no frame da colisão e no frame em que expira, e não só nas atualizações de 0,5 s. Também é impresso na consola (`COLISAO com a borda direita (27.5 km/h)`).
+
+- Opção `--lateral m` (screenshots): põe o ciclista desviado `m` metros.
+- Testado com um programa de teste ligado aos objetos da aplicação (fora do repositório): os números desta secção vêm daí.
+
 ---
 
 ## Checklist do enunciado

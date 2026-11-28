@@ -13,6 +13,8 @@
 Trail::~Trail() {
     if (debugVbo_) glDeleteBuffers(1, &debugVbo_);
     if (debugVao_) glDeleteVertexArrays(1, &debugVao_);
+    if (markerVbo_) glDeleteBuffers(1, &markerVbo_);
+    if (markerVao_) glDeleteVertexArrays(1, &markerVao_);
 }
 
 // ------------------------------------------------------------------ carregar
@@ -167,6 +169,14 @@ void Trail::buildDebugGeometry() {
     nCurve_ = curveN + 1;
     for (const TrailSample& smp : samples_) v.push_back(smp.pos + glm::vec3(0, 1.0f, 0));
     nDraped_ = (GLsizei)samples_.size();
+    // Bordas do trilho (limite das colisoes, Fase 4): a mesma funcao que a
+    // camara usa, pointAt(s, +-meia largura), a cada ~1 m, 5 cm acima do chao
+    // (mais alto, vistas da camara do trilho, ficavam desalinhadas por paralaxe).
+    const float L = length();
+    nEdge_ = (GLsizei)std::ceil(L / sampleSpacing) + 1;
+    for (float side : {-1.0f, 1.0f})
+        for (GLsizei i = 0; i < nEdge_; ++i)
+            v.push_back(pointAt(L * float(i) / float(nEdge_ - 1), side * edgeHalfWidth_) + glm::vec3(0, 0.05f, 0));
 
     if (!debugVao_) {
         glGenVertexArrays(1, &debugVao_);
@@ -180,7 +190,14 @@ void Trail::buildDebugGeometry() {
     glBindVertexArray(0);
 }
 
-void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale) const {
+void Trail::setDebugEdgeHalfWidth(float halfWidth) {
+    if (halfWidth == edgeHalfWidth_) return;
+    edgeHalfWidth_ = halfWidth;
+    if (debugVao_) buildDebugGeometry();
+}
+
+void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale,
+                        const glm::vec3* marker) const {
     if (!debugVao_) return;
     prog.use();
     prog.setUniform("uMVP", viewProj);
@@ -191,6 +208,10 @@ void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixe
     glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_, nDraped_);
     prog.setUniform("uColor", glm::vec3(1.0f, 0.9f, 0.1f));
     glDrawArrays(GL_LINE_STRIP, nCtrl_, nCurve_);
+    // Bordas do trilho (ciano): esquerda e direita.
+    prog.setUniform("uColor", glm::vec3(0.1f, 0.95f, 1.0f));
+    glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_, nEdge_);
+    glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_ + nEdge_, nEdge_);
     // Pontos de controlo: GL_POINTS grandes e redondos (o tamanho e em pixeis do
     // framebuffer, por isso escala com o Retina).
     prog.setUniform("uRound", true);
@@ -198,6 +219,26 @@ void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixe
     prog.setUniform("uColor", glm::vec3(0.1f, 0.5f, 1.0f));
     glDrawArrays(GL_POINTS, 0, nCtrl_);
     glBindVertexArray(0);
+
+    // Ciclista (posicao desviada no chao): ponto branco.
+    if (marker) {
+        if (!markerVao_) {
+            glGenVertexArrays(1, &markerVao_);
+            glGenBuffers(1, &markerVbo_);
+            glBindVertexArray(markerVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, markerVbo_);
+            glBufferData(GL_ARRAY_BUFFER, sizeof(glm::vec3), nullptr, GL_DYNAMIC_DRAW);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+            glEnableVertexAttribArray(0);
+        }
+        glBindVertexArray(markerVao_);
+        glBindBuffer(GL_ARRAY_BUFFER, markerVbo_);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(glm::vec3), marker);
+        prog.setUniform("uPointSize", 10.0f * pixelScale);
+        prog.setUniform("uColor", glm::vec3(1.0f));
+        glDrawArrays(GL_POINTS, 0, 1);
+        glBindVertexArray(0);
+    }
 }
 
 // ------------------------------------------------------------------ escavar
@@ -251,6 +292,22 @@ glm::vec3 Trail::pointAt(float s) const {
     // Comprimento de arco -> parametro: e isto que torna a velocidade uniforme.
     glm::vec3 p = spline_->P(spline_->tFromDistance(s));
     return glm::vec3(p.x, terrain_->surfaceHeightAt(p.x, p.z), p.z);
+}
+
+glm::vec3 Trail::rightAt(float s) const {
+    glm::vec3 t = tangentAt(s);
+    // T x up = (-t.z, 0, t.x): horizontal, a direita de quem segue o trilho.
+    glm::vec3 b(-t.z, 0.0f, t.x);
+    float len = glm::length(b);
+    return len > 1e-6f ? b / len : glm::vec3(1, 0, 0);
+}
+
+glm::vec3 Trail::pointAt(float s, float lateral) const {
+    glm::vec3 p = pointAt(s);
+    if (lateral == 0.0f || !terrain_) return p;
+    p += rightAt(s) * lateral;
+    p.y = terrain_->surfaceHeightAt(p.x, p.z);  // altura do terreno no ponto desviado
+    return p;
 }
 
 glm::vec3 Trail::tangentAt(float s) const {

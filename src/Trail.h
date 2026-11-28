@@ -76,7 +76,12 @@ public:
     std::vector<float> carvedHeights(const Terrain& terrain, float halfBand = 1.5f) const;
 
     void render() const override;  // fita
-    void renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale) const;
+    // marker (opcional): posicao do ciclista, desenhada como um ponto.
+    void renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixelScale,
+                     const glm::vec3* marker = nullptr) const;
+    // Meia largura das bordas desenhadas no debug (= limite das colisoes).
+    // Reconstroi a geometria de debug so se mudar.
+    void setDebugEdgeHalfWidth(float halfWidth);
     void printStats() const;
 
     // ---- Consultas para a camara (Fase 3) ----
@@ -87,6 +92,11 @@ public:
     glm::vec3 pointAt(float s) const;
     // Direcao do trilho assente em s (inclui o declive), por diferenca central.
     glm::vec3 tangentAt(float s) const;
+    // Lado direito HORIZONTAL do trilho em s: B = normalize(T x up).
+    glm::vec3 rightAt(float s) const;
+    // Ponto desviado 'lateral' metros para a direita do eixo (negativo =
+    // esquerda), com a altura do terreno NESSE ponto (nao a do eixo).
+    glm::vec3 pointAt(float s, float lateral) const;
 
     const std::vector<TrailSample>& samples() const { return samples_; }
     const std::vector<glm::vec3>& controlPoints() const { return control_; }
@@ -110,5 +120,7 @@ private:
 
     // Debug: um VBO com [pontos de controlo | curva P(t) no ar | trilho assente]
     GLuint debugVao_ = 0, debugVbo_ = 0;
-    GLsizei nCtrl_ = 0, nCurve_ = 0, nDraped_ = 0;
+    GLsizei nCtrl_ = 0, nCurve_ = 0, nDraped_ = 0, nEdge_ = 0;  // + 2 bordas de nEdge_ pontos
+    float edgeHalfWidth_ = 1.0f;
+    mutable GLuint markerVao_ = 0, markerVbo_ = 0;  // 1 vertice: o ciclista (criado no 1.o render)
 };

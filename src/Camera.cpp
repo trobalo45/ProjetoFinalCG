@@ -1,5 +1,6 @@
 #include "Camera.h"
 
+#include "Ride.h"
 #include "Trail.h"
 
 #include <algorithm>
@@ -48,28 +49,39 @@ void Camera::rotate(float dx, float dy) {
 }
 
 // ------------------------------------------------------------------ FollowTrail
-// Ponto do trilho a distancia x, prolongado em linha reta depois do fim: assim,
-// perto do fim, o alvo continua 8 m a frente em vez de "colar" ao ultimo ponto
-// (o que faria a camara olhar cada vez mais para baixo).
-static glm::vec3 trailPointExtended(const Trail& trail, float x) {
+// Ponto do trilho a distancia x (desviado 'lateral' m para a direita),
+// prolongado em linha reta depois do fim: assim, perto do fim, o alvo continua
+// 8 m a frente em vez de "colar" ao ultimo ponto (o que faria a camara olhar
+// cada vez mais para baixo).
+static glm::vec3 trailPointExtended(const Trail& trail, float x, float lateral) {
     float L = trail.length();
-    if (x <= L) return trail.pointAt(std::max(x, 0.0f));
-    return trail.pointAt(L) + trail.tangentAt(L) * (x - L);
+    if (x <= L) return trail.pointAt(std::max(x, 0.0f), lateral);
+    return trail.pointAt(L, lateral) + trail.tangentAt(L) * (x - L);
 }
 
-void Camera::followTrail(const Trail& trail, float s, float dt, const glm::vec2& mouseDelta, double mouseIdle,
-                         float speed) {
+void Camera::followTrail(const Trail& trail, const Ride& ride, float dt, const glm::vec2& mouseDelta,
+                         double mouseIdle) {
     const glm::vec3 up(0, 1, 0);
+    const float s = ride.s;
+    // Em pausa (ou no fim) o bobbing tem de se extinguir: velocidade 0.
+    const float speed = ride.paused || ride.finished ? 0.0f : ride.speed;
     // s "saltou" (inicio, Backspace, loop, --follow, Tab): sem suavizacao nem bobbing neste frame.
     const bool jumped = !followInit_ || std::fabs(s - lastS_) > 5.0f || dt > 0.5f;
     const float ds = jumped ? 0.0f : s - lastS_;
 
     // Posicao: o trilho ASSENTE (altura exata dos triangulos) + altura dos olhos.
     // E a formula do enunciado, pos = P(t) + up*h, com t = tFromDistance(s).
-    pos_ = trail.pointAt(s) + up * eyeHeight;
+    // Com desvio lateral d (extra 3): P(s) + B*d, e a altura vem do terreno no
+    // ponto DESVIADO (numa encosta lateral, a camara sobe/desce com o chao).
+    pos_ = trail.pointAt(s, ride.lateral) + up * eyeHeight;
 
     // Alvo: P(s + ds), como no enunciado (prolongado em reta depois do fim).
-    glm::vec3 target = trailPointExtended(trail, s + lookAhead) + up * targetHeight;
+    // Com desvio, o alvo e desviado pelo d PREVISTO daqui a ds metros
+    // (d + ds * vd/v): olha-se para onde se vai, e a vista vira ao desviar.
+    float aheadLat = ride.lateral;
+    if (std::fabs(ride.speed) > 0.5f)
+        aheadLat += std::clamp(ride.latVel / std::fabs(ride.speed), -0.3f, 0.3f) * lookAhead;
+    glm::vec3 target = trailPointExtended(trail, s + lookAhead, aheadLat) + up * targetHeight;
     // targetHeight = 0: alvo no chao (olhar ~12 graus para baixo, para o trilho
     // a 8 m). Com targetHeight = eyeHeight o olhar seria paralelo ao chao.
     glm::vec3 rawDir = glm::normalize(target - pos_);

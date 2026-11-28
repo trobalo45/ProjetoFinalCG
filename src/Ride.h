@@ -11,6 +11,12 @@
  *   Manual - W acelera, S trava e, parado, faz marcha-atras lenta. Atrito de
  *            rolamento + resistencia do ar fazem a bicicleta abrandar sozinha.
  * Tudo multiplicado por dt (s) -> o comportamento nao depende dos FPS.
+ *
+ * Desvio lateral (Fase 4, extra 3): 'lateral' = d, metros para a direita do
+ * eixo do trilho (ao longo de B = normalize(T x up)). Em Manual, A/D dao uma
+ * velocidade lateral alvo e latVel segue-a com inercia. Colisao com a borda
+ * por verificacao de distancia: |d| > meia largura -> d limitado, -30% de
+ * velocidade e um ressalto para dentro. Em Auto, d volta suavemente a 0 (eixo).
  */
 #pragma once
 
@@ -18,8 +24,9 @@ class Ride {
 public:
     enum class Drive { Auto, Manual };
 
-    // throttle/brake: teclas W/S (so contam em Manual).
-    void update(float dt, bool throttle, bool brake, float trailLength);
+    // throttle/brake: teclas W/S; steer: -1 (A) .. +1 (D). So contam em Manual.
+    // halfWidth: meia largura do trilho (limite das colisoes).
+    void update(float dt, bool throttle, bool brake, float steer, float trailLength, float halfWidth);
     void restart();
     void toggleDrive();
     void changeAutoSpeed(float deltaKmh);
@@ -31,6 +38,12 @@ public:
     bool loop = false;     // no fim: true -> volta ao inicio, false -> para
     bool finished = false;
 
+    float lateral = 0.0f;    // d: m para a direita do eixo (negativo = esquerda)
+    float latVel = 0.0f;     // m/s
+    bool collided = false;   // houve colisao NESTE update (evento)
+    int collisions = 0;      // total desde o inicio
+    float recover = 0.0f;    // s que faltam ate A/D voltarem a contar
+
     float autoSpeedKmh = 20.0f;
 
     // Parametros do modo manual (ordens de grandeza de uma BTT, sem declive ainda)
@@ -41,4 +54,13 @@ public:
     float maxReverse = 1.5f;     // m/s (~5 km/h, "a empurrar a bicicleta")
     float rollFriction = 0.15f;  // m/s^2, atrito de rolamento (constante)
     float airDrag = 0.004f;      // 1/m, resistencia do ar: desacel. = k * v^2
+
+    // Desvio lateral e colisoes
+    float steerRate = 0.3f;        // vel. lateral max = 0.3 * |v| (desvio de ~17 graus)
+    float maxLatSpeed = 1.5f;      // m/s
+    float latTau = 0.25f;          // s, inercia (constante de tempo da vel. lateral)
+    float autoReturnTau = 0.5f;    // s, Auto: regresso ao eixo
+    float collisionSpeedLoss = 0.3f;  // fracao da velocidade perdida ao bater
+    float bounceSpeed = 0.6f;      // m/s para dentro, depois de bater
+    float recoverTime = 0.35f;     // s depois de bater em que A/D nao contam (recuperar o equilibrio)
 };

@@ -15,6 +15,7 @@
  *   --debug                    pontos de controlo e curvas (como a tecla T)
  *   --carve                    trilho escavado (como a tecla G)
  *   --no-sky                   sem skybox (fundo liso, como a tecla K)
+ *   --lateral m                desvio lateral do ciclista (m, + = direita), para screenshots
  *
  * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
  */
@@ -157,6 +158,7 @@ int main(int argc, char** argv) {
     TrailMode mode = TrailMode::Mask;
     bool showDebug = false, carve = false, showSky = true;
     float followAt = -1.0f;  // --follow: < 0 = nao usado
+    float lateralAt = 0.0f;  // --lateral
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -165,6 +167,7 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-ground" && hasNext) { shot = Shot::Ground; shotPath = argv[++i]; }
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
+        else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
         else if (a == "--mode" && hasNext) {
             std::string m = argv[++i];
             mode = m == "ribbon" ? TrailMode::Ribbon : m == "both" ? TrailMode::Both : TrailMode::Mask;
@@ -265,6 +268,7 @@ int main(int argc, char** argv) {
             ride.paused = true;  // imagem fixa nesse ponto
         }
         if (shot != Shot::None) ride.paused = true;
+        ride.lateral = lateralAt;
         Input::printHelp();
 
         if (shot == Shot::Top) {
@@ -297,6 +301,9 @@ int main(int argc, char** argv) {
         bool wireframe = false;
         double lastTime = glfwGetTime(), fpsTimer = lastTime;
         int frames = 0, frameCount = 0;
+        float fps = 0.0f;
+        double collisionUntil = -1.0;  // "COLISAO" no titulo ate este instante
+        bool collisionShown = false;
 
         // ---------------- Ciclo principal ----------------
         while (!glfwWindowShouldClose(window)) {
@@ -350,17 +357,25 @@ int main(int argc, char** argv) {
             }
 
             const bool onTrail = camera.mode() == CameraMode::FollowTrail;
-            // W/S so conduzem a bicicleta quando se esta na camara do trilho; na
-            // livre movem a camara (e o Ride continua no modo em que estava).
+            // Meia largura do trilho = limite das colisoes: a do trilho VISIVEL
+            // (mascara: 1 m; so a fita: 0.75 m). As bordas do debug (T) usam a mesma.
+            const float trailHalfWidth = mode == TrailMode::Ribbon ? 0.5f * trail.ribbonWidth : kMaskHalfWidth;
+            trail.setDebugEdgeHalfWidth(trailHalfWidth);
+            // W/S/A/D so conduzem a bicicleta quando se esta na camara do trilho;
+            // na livre movem a camara (e o Ride continua no modo em que estava).
+            float steer = onTrail ? float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left)) : 0.0f;
             ride.update(dt, onTrail && Input::isDown(Action::Forward), onTrail && Input::isDown(Action::Back),
-                        trail.length());
+                        steer, trail.length(), trailHalfWidth);
+            if (ride.collided) {
+                collisionUntil = now + 0.5;
+                std::printf("COLISAO com a borda %s (%.1f km/h)\n", ride.lateral > 0.0f ? "direita" : "esquerda",
+                            ride.speed * 3.6f);
+            }
 
             glm::vec2 md = Input::consumeMouseDelta();
             if (shot != Shot::None) md = glm::vec2(0.0f);  // screenshots: imagem determinista
             if (onTrail) {
-                // Em pausa (ou no fim) o bobbing tem de se extinguir: velocidade 0.
-                float rideSpeed = ride.paused || ride.finished ? 0.0f : ride.speed;
-                camera.followTrail(trail, ride.s, dt, md, Input::secondsSinceMouseMoved(), rideSpeed);
+                camera.followTrail(trail, ride, dt, md, Input::secondsSinceMouseMoved());
             } else {
                 float fwd = float(Input::isDown(Action::Forward)) - float(Input::isDown(Action::Back));
                 float right = float(Input::isDown(Action::Right)) - float(Input::isDown(Action::Left));
@@ -374,21 +389,29 @@ int main(int argc, char** argv) {
             }
 
             // Titulo (2x por segundo; a cada frame seria ilegivel): modo de camara,
-            // auto/manual, velocidade, distancia, altitude, FPS.
+            // auto/manual, velocidade, distancia, desvio lateral (manual), altitude,
+            // FPS. Atualizado tambem logo ao bater e quando o "COLISAO" expira.
             ++frames;
-            if (now - fpsTimer >= 0.5) {
-                float alt = onTrail ? trail.pointAt(ride.s).y : camera.position().y;
-                char title[256];
+            const bool showCollision = now < collisionUntil;
+            if (now - fpsTimer >= 0.5 || showCollision != collisionShown) {
+                if (now - fpsTimer >= 0.5) {
+                    fps = float(frames / (now - fpsTimer));
+                    frames = 0;
+                    fpsTimer = now;
+                }
+                collisionShown = showCollision;
+                float alt = onTrail ? trail.pointAt(ride.s, ride.lateral).y : camera.position().y;
+                char lat[32] = "";
+                if (ride.drive == Ride::Drive::Manual) std::snprintf(lat, sizeof(lat), " | d %+.2f m", ride.lateral);
+                char title[320];
                 std::snprintf(title, sizeof(title),
-                              "BikeTrail | camara %s | %s%s%s | %.1f km/h | %.2f / %.2f km | alt %.0f m | %.0f FPS",
+                              "BikeTrail | camara %s | %s%s%s | %.1f km/h | %.2f / %.2f km%s | alt %.0f m | %.0f FPS%s",
                               Camera::modeName(camera.mode()),
                               ride.drive == Ride::Drive::Auto ? "auto" : "manual",
                               ride.paused ? " (pausa)" : ride.finished ? " (fim)" : "", ride.loop ? " loop" : "",
-                              ride.speed * 3.6f, ride.s / 1000.0f, trail.length() / 1000.0f, alt,
-                              frames / (now - fpsTimer));
+                              ride.speed * 3.6f, ride.s / 1000.0f, trail.length() / 1000.0f, lat, alt, fps,
+                              showCollision ? " | COLIS\u00C3O!" : "");  // titulo em UTF-8
                 glfwSetWindowTitle(window, title);
-                frames = 0;
-                fpsTimer = now;
             }
 
             // ---- Render ----
@@ -469,7 +492,8 @@ int main(int argc, char** argv) {
                 glfwGetWindowSize(window, &winW, &winH);
                 float pixelScale = winW > 0 ? float(fbW) / float(winW) : 1.0f;  // 2 no Retina
                 glDisable(GL_DEPTH_TEST);
-                trail.renderDebug(*programs.debug, proj * camera.view(), pixelScale);
+                glm::vec3 rider = trail.pointAt(ride.s, ride.lateral) + glm::vec3(0, 0.2f, 0);
+                trail.renderDebug(*programs.debug, proj * camera.view(), pixelScale, &rider);
                 glEnable(GL_DEPTH_TEST);
             }
 
