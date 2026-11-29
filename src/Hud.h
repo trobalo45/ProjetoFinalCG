@@ -3,6 +3,8 @@
  *
  *   canto inferior esquerdo: painel de dados (velocidade grande, declive com
  *                           sinal e cor, altitude, distancia, tempo, D+/D-).
+ *   em baixo, ao centro:     perfil de elevacao do trilho todo (area, parte
+ *                           percorrida noutra cor, marcador, alt. min/max, total).
  *   canto superior direito: minimapa circular (textura do FBO do Minimap) com
  *                           uma bussola a volta (N/E/S/O, marcas a cada 30
  *                           graus) e o rumo por cima ("NE 47°"); heading-up por
@@ -15,6 +17,7 @@
 
 #include <glm/glm.hpp>
 #include <string>
+#include <vector>
 
 class UI;
 class Minimap;
@@ -54,6 +57,19 @@ struct Display {
 // Painel de dados (canto inferior esquerdo).
 void drawDataPanel(UI& ui, Display& disp, const Stats& st, float speedMs, float altitude, float distance,
                    float total, float alpha);
+
+// Perfil de elevacao: polilinha (distancia, altitude) calculada UMA vez ao
+// carregar o trilho, com a mesma distancia s do ciclista (comprimento de arco
+// da spline), por isso o marcador e o ponto de corte sao exatos.
+struct Profile {
+    std::vector<glm::vec2> pts;  // (s, altitude) em metros
+    float minAlt = 0.0f, maxAlt = 1.0f, total = 1.0f;
+    void build(const Trail& trail, int n = 300);
+    float altitudeAt(float s) const;  // interpolacao linear na polilinha
+};
+
+// Perfil em baixo ao centro (encolhe se a janela for estreita, sem tapar o painel).
+void drawProfile(UI& ui, const Profile& prof, float s, float alpha);
 
 // Rumo (graus, 0 = norte, sentido horario) de uma direcao no mundo
 // (norte = -Z, este = +X): atan2(x, -z).

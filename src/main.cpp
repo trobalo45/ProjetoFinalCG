@@ -179,6 +179,7 @@ void toggleCarve(Terrain& terrain, Trail& trail) {
     if (terrain.isModified()) terrain.restoreOriginalHeights();
     else terrain.setHeights(trail.carvedHeights(terrain));
     trail.drape(terrain);
+    // (o perfil de elevacao do HUD e refeito no main, depois desta funcao)
     std::printf("Trilho %s.\n", terrain.isModified() ? "escavado" : "nao escavado (terreno original)");
     trail.printStats();
 }
@@ -378,6 +379,8 @@ int main(int argc, char** argv) {
         // percorrida (odometro: conta voltas e marcha-atras).
         Hud::Stats stats;          // tempo, odometro, D+/D-, velocidade maxima, declive suavizado
         Hud::Display hudDisplay;   // valores do painel com histerese
+        Hud::Profile profile;      // perfil de elevacao (calculado uma vez)
+        profile.build(trail);
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
         if (shot == Shot::None || shot == Shot::Hud || followAt >= 0.0f) camera.setMode(trailView);
@@ -615,7 +618,10 @@ int main(int argc, char** argv) {
                 std::printf("Trilho: %s\n", modeName(mode));
             }
             if (Input::wasPressed(Action::TrailDebug)) showDebug = !showDebug;
-            if (Input::wasPressed(Action::Carve)) toggleCarve(terrain, trail);
+            if (Input::wasPressed(Action::Carve)) {
+                toggleCarve(terrain, trail);
+                profile.build(trail);  // o relevo mudou: o perfil tambem
+            }
             if (Input::wasPressed(Action::ToggleBob)) {
                 camera.bobEnabled = !camera.bobEnabled;
                 std::printf("Camera bobbing %s\n", camera.bobEnabled ? "ligado" : "desligado");
@@ -953,6 +959,7 @@ int main(int argc, char** argv) {
                 Hud::drawMinimap(ui, minimap, rp, Hud::bearingDeg(rd), northUp, a);
                 Hud::drawDataPanel(ui, hudDisplay, stats, ride.paused || ride.finished ? 0.0f : ride.speed,
                                    trail.pointAt(ride.s, ride.lateral).y, ride.s, trail.length(), a);
+                Hud::drawProfile(ui, profile, ride.s, a);
                 ui.end();
             } else if (gs.is(AppState::Transition) && gs.timeInState() < kMenuFadeTime) {
                 // O menu de onde se veio desvanece nos primeiros 0.4 s (sem rato).

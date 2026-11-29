@@ -918,6 +918,18 @@ A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **de
 - A 144 FPS o tempo dá 1288 s em vez de 1285,8 s (0,17%). Isto é a **precisão do `float`** em `Ride::s`: a 7 km, cada passo de 3,9 cm é arredondado a ~0,5 mm (ulp do float a 7000). É conhecido e pequeno. Passar `s` para `double` mexeria em todas as interfaces (`Trail::pointAt`, a câmara, a bicicleta), e fica anotado.
 - Opção `--screenshot-hud`: o ciclista vai a andar (os 10 frames até gravar são ~0,5 m), e as estatísticas são as de ter andado desde o início em piloto automático. Também funciona com `--follow`.
 
+### 3. Perfil de elevação (em baixo, ao centro, `Hud::Profile`, `Hud::drawProfile`)
+- **Pré-calculado uma vez** ao carregar o trilho (e refeito se o terreno mudar com G): 301 pontos `(s, altitude)` em `s = L·i/300`, com `Trail::pointAt`. Usa a **mesma `s`** do ciclista (comprimento de arco da spline), por isso o ponto de corte e o marcador são exatos, sem a diferença de ~0,2% entre o s da spline e o do trilho assente.
+- **Desenho** com os polígonos sólidos da UI, em píxeis:
+  ```
+  x = gx + gw · s / L,        y = gy + gh · (1 − (alt − alt_min) / (alt_max − alt_min))
+  ```
+  A **área** de cada troço é um trapézio convexo até à base. A **linha** é um quad fino ao longo do troço, com meia espessura de 1,1 px × escala, deslocado pela normal do segmento. A parte **percorrida** é azul (o mesmo azul do trilho no minimapa e na pausa) e a que falta é cinzento-claro. O troço que contém o ciclista é **cortado** no ponto exato, por interpolação linear.
+- **Marcador**: uma linha vertical e um ponto amarelo (a cor da seta do minimapa) na altitude atual.
+- **Rótulos mínimos**: altitude máxima (em cima) e mínima (em baixo) à esquerda, "0" e a distância total por baixo do gráfico.
+- **Sem tapar**: 540 pontos de largura no centro, ou, se a janela for estreita, começa à direita do painel de dados e encolhe (testado com 900×700). Na 1.ª pessoa fica sobre a parte de baixo da forqueta, com o trilho à frente e o guiador livres. Na 3.ª pessoa fica por baixo da bicicleta.
+- `docs/fase7_hud_primeira_pessoa.jpg`, `docs/fase7_hud_terceira_pessoa.jpg`.
+
 ---
 
 ## Checklist do enunciado
@@ -1000,6 +1012,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| HUD: perfil de elevação (pré-calculado; área, parte percorrida, marcador, rótulos) | `Hud::Profile`, `Hud::drawProfile` | `--screenshot-hud` |
 | HUD: painel de dados (velocidade, declive suavizado com sinal/cor, altitude, distância, tempo, D+/D−, com histerese) | `Hud::drawDataPanel`, `Hud::Stats` | `--screenshot-hud` |
 | HUD: minimapa circular por FBO (render-to-texture) com bússola heading-up/north-up | `src/Minimap.{h,cpp}`, `src/Hud.{h,cpp}`, `Terrain::renderRegion`, `UI::imageCircle` | I, O, `--screenshot-hud`, `--bench` |
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |

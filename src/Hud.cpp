@@ -140,6 +140,98 @@ void drawDataPanel(UI& ui, Display& d, const Stats& st, float speedMs, float alt
     }
 }
 
+// ------------------------------------------------------------------ perfil de elevacao
+void Profile::build(const Trail& trail, int n) {
+    pts.clear();
+    total = std::max(trail.length(), 1.0f);
+    minAlt = 1e9f;
+    maxAlt = -1e9f;
+    for (int i = 0; i <= n; ++i) {
+        float s = total * float(i) / float(n);
+        float a = trail.pointAt(s).y;
+        pts.emplace_back(s, a);
+        minAlt = std::min(minAlt, a);
+        maxAlt = std::max(maxAlt, a);
+    }
+}
+
+float Profile::altitudeAt(float s) const {
+    if (pts.size() < 2) return 0.0f;
+    float u = std::clamp(s / total, 0.0f, 1.0f) * float(pts.size() - 1);
+    size_t i = std::min(size_t(u), pts.size() - 2);
+    return glm::mix(pts[i].y, pts[i + 1].y, u - float(i));
+}
+
+void drawProfile(UI& ui, const Profile& prof, float sNow, float a) {
+    if (prof.pts.size() < 2) return;
+    const float sc = ui.scale(), m = 26.0f * sc;
+    // Largura: ate 540 pontos, centrado, sem entrar no painel de dados (que acaba
+    // em 26 + 330 pontos) nem no canto direito.
+    const float dataRight = (26.0f + 330.0f + 16.0f) * sc;
+    float w = 540.0f * sc, h = 96.0f * sc;
+    float x = 0.5f * (ui.width() - w);
+    if (x < dataRight) {
+        x = dataRight;
+        w = std::max(ui.width() - dataRight - m, 160.0f * sc);
+    }
+    const float y = ui.height() - m - h;
+    ui.rect(x, y + 6.0f * sc, w, h, 18.0f * sc, glm::vec4(0, 0, 0, 0.25f * a), 26.0f * sc);
+    ui.rect(x, y, w, h, 18.0f * sc, fade(kPanel, a));
+
+    // Area do grafico (por dentro do painel) e mapeamento (s, alt) -> pixeis.
+    const float gx = x + 54.0f * sc, gw = w - 54.0f * sc - 16.0f * sc;
+    const float gy = y + 14.0f * sc, gh = h - 14.0f * sc - 26.0f * sc;
+    const float span = std::max(prof.maxAlt - prof.minAlt, 1.0f);
+    auto P = [&](float s, float alt) {
+        return glm::vec2(gx + gw * s / prof.total, gy + gh * (1.0f - (alt - prof.minAlt) / span));
+    };
+    const float base = gy + gh;
+    const glm::vec4 doneFill(0.20f, 0.56f, 1.0f, 0.55f * a), todoFill(1, 1, 1, 0.16f * a);
+    const glm::vec4 doneLine(0.35f, 0.68f, 1.0f, a), todoLine(1, 1, 1, 0.75f * a);
+    const float lw = 1.1f * sc;  // meia espessura da linha
+
+    // Um troco [p, q] do perfil: area (trapezio ate a base) + linha (quad fino).
+    auto segment = [&](glm::vec2 p, glm::vec2 q, bool done) {
+        glm::vec2 area[4] = {glm::vec2(p.x, base), p, q, glm::vec2(q.x, base)};
+        ui.poly(area, 4, done ? doneFill : todoFill);
+        glm::vec2 d = q - p;
+        float len = glm::length(d);
+        if (len < 1e-3f) return;
+        glm::vec2 n = glm::vec2(-d.y, d.x) / len * lw;
+        glm::vec2 line[4] = {p - n, q - n, q + n, p + n};
+        ui.poly(line, 4, done ? doneLine : todoLine);
+    };
+    // Corta o troco que contem o ciclista: a parte antes fica "percorrida".
+    for (size_t i = 0; i + 1 < prof.pts.size(); ++i) {
+        const glm::vec2 &A = prof.pts[i], &B = prof.pts[i + 1];
+        if (B.x <= sNow) segment(P(A.x, A.y), P(B.x, B.y), true);
+        else if (A.x >= sNow) segment(P(A.x, A.y), P(B.x, B.y), false);
+        else {
+            float t = (sNow - A.x) / (B.x - A.x);
+            glm::vec2 M(sNow, glm::mix(A.y, B.y, t));
+            segment(P(A.x, A.y), P(M.x, M.y), true);
+            segment(P(M.x, M.y), P(B.x, B.y), false);
+        }
+    }
+    // Marcador: linha vertical + ponto amarelo na posicao atual.
+    glm::vec2 cur = P(std::clamp(sNow, 0.0f, prof.total), prof.altitudeAt(sNow));
+    ui.rect(cur.x - 0.75f * sc, gy - 4.0f * sc, 1.5f * sc, base - gy + 4.0f * sc, 0.5f * sc, glm::vec4(1, 1, 1, 0.6f * a));
+    ui.circle(cur.x, cur.y, 6.5f * sc, glm::vec4(0.05f, 0.07f, 0.10f, 0.9f * a));
+    ui.circle(cur.x, cur.y, 4.5f * sc, fade(kArrow, a));
+
+    // Rotulos minimos: altitude max (em cima) e min (em baixo) a esquerda,
+    // distancia total a direita, por baixo do grafico.
+    char b[32];
+    std::snprintf(b, sizeof(b), "%d m", int(std::lround(prof.maxAlt)));
+    ui.text(FontId::Bold, 12, gx - 8.0f * sc, gy - 6.0f * sc, b, fade(kMuted, a), Align::Right);
+    std::snprintf(b, sizeof(b), "%d m", int(std::lround(prof.minAlt)));
+    ui.text(FontId::Bold, 12, gx - 8.0f * sc, base - ui.lineHeight(FontId::Bold, 12) + 4.0f * sc, b, fade(kMuted, a),
+            Align::Right);
+    ui.text(FontId::Bold, 12, gx + gw, base + 6.0f * sc, fmt("%.2f km", prof.total / 1000.0f), fade(kMuted, a),
+            Align::Right);
+    ui.text(FontId::Bold, 12, gx, base + 6.0f * sc, "0", fade(kMuted, a));
+}
+
 float bearingDeg(const glm::vec3& d) {
     float b = glm::degrees(std::atan2(d.x, -d.z));
     return b < 0.0f ? b + 360.0f : b;
