@@ -1,6 +1,8 @@
 /*
  * Hud - informacao por cima do jogo (Fase 7), desenhada com a UI da Fase 6.
  *
+ *   canto inferior esquerdo: painel de dados (velocidade grande, declive com
+ *                           sinal e cor, altitude, distancia, tempo, D+/D-).
  *   canto superior direito: minimapa circular (textura do FBO do Minimap) com
  *                           uma bussola a volta (N/E/S/O, marcas a cada 30
  *                           graus) e o rumo por cima ("NE 47°"); heading-up por
@@ -16,8 +18,42 @@
 
 class UI;
 class Minimap;
+class Ride;
+class Trail;
 
 namespace Hud {
+
+// Estatisticas do percurso, acumuladas enquanto se anda (estado JOGO):
+// usadas pelo painel de dados, pelo resumo da pausa e pelo fim do trilho.
+struct Stats {
+    float time = 0.0f;       // s a andar
+    float odometer = 0.0f;   // m percorridos (|v| dt: conta voltas e marcha-atras)
+    float gain = 0.0f;       // D+ (m)
+    float loss = 0.0f;       // D- (m)
+    float maxSpeed = 0.0f;   // m/s
+    float slope = 0.0f;      // fracao, suavizada; + = a subir no sentido do movimento
+    bool started = false;
+    float lastAlt = 0.0f, lastS = 0.0f;
+
+    void reset() { *this = Stats{}; }
+    // moving: simulacao a andar (JOGO, sem Espaco nem fim do trilho).
+    void update(float dt, const Ride& ride, const Trail& trail, bool moving);
+};
+
+// Declive do trilho em s (fracao): diferenca central da altura do trilho
+// assente em +-halfWindow metros, a dividir pela distancia HORIZONTAL.
+float slopeAt(const Trail& trail, float s, float halfWindow = 5.0f);
+
+// Valores mostrados com histerese (o ultimo digito nao treme): so mudam quando
+// o valor verdadeiro se afasta mais de 0.6 unidades do mostrado.
+struct Display {
+    bool init = false;
+    int speed = 0, alt = 0, slope = 0;
+};
+
+// Painel de dados (canto inferior esquerdo).
+void drawDataPanel(UI& ui, Display& disp, const Stats& st, float speedMs, float altitude, float distance,
+                   float total, float alpha);
 
 // Rumo (graus, 0 = norte, sentido horario) de uma direcao no mundo
 // (norte = -Z, este = +X): atan2(x, -z).

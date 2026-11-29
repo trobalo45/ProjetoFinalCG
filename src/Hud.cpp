@@ -1,6 +1,8 @@
 #include "Hud.h"
 
 #include "Minimap.h"
+#include "Ride.h"
+#include "Trail.h"
 #include "UI.h"
 
 #include <algorithm>
@@ -27,6 +29,116 @@ const float kLabelH = 40.0f;  // espaco para o rumo por cima
 }  // namespace
 
 namespace Hud {
+
+// ------------------------------------------------------------------ estatisticas
+float slopeAt(const Trail& trail, float s, float hw) {
+    float L = trail.length();
+    float a = std::clamp(s - hw, 0.0f, L), b = std::clamp(s + hw, 0.0f, L);
+    glm::vec3 pa = trail.pointAt(a), pb = trail.pointAt(b);
+    float horiz = glm::length(glm::vec2(pb.x - pa.x, pb.z - pa.z));
+    return horiz > 0.5f ? (pb.y - pa.y) / horiz : 0.0f;
+}
+
+void Stats::update(float dt, const Ride& ride, const Trail& trail, bool moving) {
+    // Altitude do EIXO do trilho (sem o desvio lateral): assim D+/D- batem com as
+    // estatisticas do trilho (Trail::printStats) quando se percorre o trilho todo.
+    float alt = trail.pointAt(ride.s).y;
+    // Declive no sentido do movimento: (h(s+5) - h(s-5)) / distancia horizontal,
+    // com o sinal da velocidade (em marcha-atras uma subida e uma descida).
+    float dir = ride.speed < 0.0f ? -1.0f : 1.0f;
+    float target = dir * slopeAt(trail, ride.s);
+    if (!started) {
+        started = true;
+        lastAlt = alt;
+        lastS = ride.s;
+        slope = target;
+        return;
+    }
+    if (!moving) return;
+    time += dt;
+    odometer += std::fabs(ride.speed) * dt;
+    maxSpeed = std::max(maxSpeed, std::fabs(ride.speed));
+    // Saltos de s (Backspace, loop: do fim para o inicio) nao contam como subida.
+    if (std::fabs(ride.s - lastS) < 5.0f) {
+        float d = alt - lastAlt;
+        if (d > 0.0f) gain += d;
+        else loss -= d;
+    }
+    lastAlt = alt;
+    lastS = ride.s;
+    // Filtro de 1a ordem (tau = 0.6 s, independente dos FPS): a janela de +-5 m ja
+    // tira os vincos dos triangulos; isto tira o resto do "tremor" do numero.
+    slope += (target - slope) * (1.0f - std::exp(-dt / 0.6f));
+}
+
+// Histerese: so muda quando v se afasta mais de 0.6 do valor mostrado.
+static int hysteresis(float v, int shown, bool init) {
+    if (!init || std::fabs(v - float(shown)) > 0.6f) return int(std::lround(v));
+    return shown;
+}
+
+static std::string fmt(const char* f, float v) {
+    char b[48];
+    std::snprintf(b, sizeof(b), f, v);
+    std::string s = b;
+    for (char& c : s)
+        if (c == '.') c = ',';  // virgula decimal
+    return s;
+}
+
+// ------------------------------------------------------------------ painel de dados
+void drawDataPanel(UI& ui, Display& d, const Stats& st, float speedMs, float altitude, float distance, float total,
+                   float a) {
+    const float s = ui.scale();
+    d.speed = hysteresis(std::fabs(speedMs) * 3.6f, d.speed, d.init);
+    d.alt = hysteresis(altitude, d.alt, d.init);
+    d.slope = hysteresis(st.slope * 100.0f, d.slope, d.init);
+    d.init = true;
+
+    const float w = 330.0f * s, h = 214.0f * s, m = 26.0f * s;
+    const float x = m, y = ui.height() - m - h, pad = 20.0f * s;
+    ui.rect(x, y + 6.0f * s, w, h, 22.0f * s, glm::vec4(0, 0, 0, 0.28f * a), 30.0f * s);
+    ui.rect(x, y, w, h, 22.0f * s, fade(kPanel, a));
+
+    // Velocidade (grande) e declive (com sinal, cor e seta) na 1.a linha.
+    float cx = x + pad, cy = y + pad - 6.0f * s;
+    std::string v = std::to_string(d.speed);
+    float vw = ui.text(FontId::Title, 60, cx, cy, v, fade(kText, a));
+    float lh60 = ui.lineHeight(FontId::Title, 60);
+    ui.text(FontId::Bold, 16, cx + vw + 8.0f * s, cy + lh60 - ui.lineHeight(FontId::Bold, 16) - 10.0f * s, "km/h",
+            fade(kMuted, a));
+    // Declive: subida a laranja, descida a azul, plano (|d| < 1%) neutro.
+    glm::vec4 sc = d.slope >= 1 ? glm::vec4(1.0f, 0.62f, 0.25f, 1.0f)
+                 : d.slope <= -1 ? glm::vec4(0.45f, 0.75f, 1.0f, 1.0f) : kText;
+    const char* arrow = d.slope >= 1 ? "↗ " : d.slope <= -1 ? "↘ " : "→ ";
+    // Sinal de menos tipografico (U+2212), da mesma largura que o "+".
+    std::string slopeText = std::string(arrow) + (d.slope > 0 ? "+" : d.slope < 0 ? "−" : "") +
+                            std::to_string(std::abs(d.slope)) + " %";
+    float sx = x + w - pad;
+    ui.text(FontId::Bold, 28, sx, cy + 12.0f * s, slopeText, fade(sc, a), Align::Right);
+    ui.text(FontId::Regular, 13, sx, cy + 12.0f * s + ui.lineHeight(FontId::Bold, 28), "declive", fade(kMuted, a),
+            Align::Right);
+
+    // Grelha 2 x 2: rotulo pequeno + valor.
+    float gy = y + pad + lh60 + 4.0f * s;
+    ui.rect(x + pad, gy, w - 2.0f * pad, 1.5f * s, 0.5f * s, glm::vec4(1, 1, 1, 0.10f * a));
+    gy += 12.0f * s;
+    int mins = int(st.time) / 60, secs = int(st.time) % 60;
+    char tb[16];
+    std::snprintf(tb, sizeof(tb), "%02d:%02d", mins, secs);
+    struct Cell { const char* label; std::string value; } cells[4] = {
+        {"ALTITUDE", std::to_string(d.alt) + " m"},
+        {"DISTÂNCIA", fmt("%.2f", distance / 1000.0f) + " / " + fmt("%.2f", total / 1000.0f) + " km"},
+        {"TEMPO", tb},
+        {"D+ / D−", "+" + std::to_string(int(std::lround(st.gain))) + " / −" + std::to_string(int(std::lround(st.loss))) + " m"},
+    };
+    const float colW = 0.5f * (w - 2.0f * pad), rowH = 48.0f * s;
+    for (int i = 0; i < 4; ++i) {
+        float px = x + pad + (i % 2) * colW, py = gy + (i / 2) * rowH;
+        ui.text(FontId::Bold, 11, px, py, cells[i].label, fade(kMuted, a));
+        ui.text(FontId::Bold, 18, px, py + 15.0f * s, cells[i].value, fade(kText, a));
+    }
+}
 
 float bearingDeg(const glm::vec3& d) {
     float b = glm::degrees(std::atan2(d.x, -d.z));

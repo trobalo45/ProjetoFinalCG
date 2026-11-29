@@ -111,7 +111,8 @@ BikeTrail/
   src/CameraTransition.{h,cpp}  transição menu → jogo (Bézier + slerp)
   src/TrailMap.{h,cpp}    trilho "como num mapa" (pausa e minimapa)
   src/Minimap.{h,cpp}     minimapa: vista de cima num FBO (render-to-texture)
-  src/Hud.{h,cpp}         HUD (Fase 7): minimapa + bússola, ...
+  src/Hud.{h,cpp}         HUD (Fase 7): minimapa + bússola, painel de dados,
+                          estatísticas do percurso (Hud::Stats), ...
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -235,6 +236,9 @@ BikeTrail/
   num círculo; heading-up feito nas UV a cada frame; atualizado a 20 Hz e
   só com as células do terreno por baixo (renderRegion: 13 k triângulos
   em vez de 2,1 M) → +0,1 ms por frame (medido com --bench).
+  Painel de dados: velocidade, declive (±5 m + filtro 0,6 s, com sinal e
+  cor), altitude, distância, tempo, D+/D− (eixo do trilho); valores com
+  histerese 0,6 (o último dígito não treme).
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -427,3 +431,5 @@ Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              trilho como mapa (TrailMap); Recomeçar faz a transição de novo.
 29 nov 2026  Fase 7: minimapa circular por FBO com bússola (I, O),
              renderRegion do terreno, modo --bench (FPS medidos).
+29 nov 2026  Fase 7: painel de dados do HUD e estatísticas do percurso
+             (Hud::Stats: tempo, odómetro, D+/D−, vel. máx., declive).

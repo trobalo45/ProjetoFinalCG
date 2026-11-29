@@ -15,7 +15,8 @@ const unsigned kRanges[][2] = {
     {0x20, 0x7E},      // ASCII
     {0xA0, 0xFF},      // Latin-1: acentos, "·" (U+00B7), "º", "ª"
     {0x2013, 0x2026},  // travessoes, aspas curvas, "•", "…"
-    {0x2190, 0x2193},  // setas
+    {0x2190, 0x2199},  // setas (inclui as diagonais do declive no HUD)
+    {0x2212, 0x2212},  // sinal de menos (D-, declives negativos)
 };
 }  // namespace
 

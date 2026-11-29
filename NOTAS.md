@@ -886,6 +886,38 @@ Verificado nos screenshots: em heading-up com rumo NE 27°, o N aparece 27° à 
 - O minimapa em todos os frames custa +0,6 ms mesmo com 13 mil triângulos. Isso são custos fixos: mudar de framebuffer, gerar os mipmaps de 512² e refazer a malha do `TrailMap` no CPU. A **20 Hz**, esses custos dividem-se por ~16 (a 327 FPS): o minimapa fica a custar **+0,1 ms (4%)**. A combinação 20 Hz + região é a escolhida (`--minimap-hz` muda a frequência).
 - **Tempo de GPU** (queries `GL_TIME_ELAPSED`, num anel de 4 lidas com atraso para não parar o CPU): a cena dá 1,8–2,1 ms, credível. Mas a passagem do minimapa dá ~0,13 ms **mesmo com 2,1 M triângulos**, o que não é credível. No macOS, o OpenGL corre por cima do Metal, e as GPUs Apple (*tile-based deferred*) adiam o trabalho para o fim do *render pass*, por isso o timer não o apanha bem. Por isso a medida principal é o tempo de frame (relógio do CPU, sem vsync); as colunas de GPU ficam no `--bench` só como indicação.
 
+### 2. Painel de dados (canto inferior esquerdo, `Hud::drawDataPanel`, `Hud::Stats`)
+A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **declive** à direita, com sinal, cor e seta: ↗ laranja a subir, ↘ azul a descer, → neutro abaixo de 1%. Por baixo, numa grelha 2×2: **altitude** (m), **distância** percorrida/total (km, com vírgula decimal), **tempo** (mm:ss) e **D+ / D−** (m). O painel está no canto inferior esquerdo, longe do trilho à frente (1.ª pessoa) e da bicicleta (3.ª pessoa).
+
+**Estatísticas num só sítio** (`Hud::Stats`): tempo, odómetro, D+, D−, velocidade máxima e declive suavizado. São usadas pelo painel, pela pausa e pelo fim do trilho, e substituem as variáveis soltas do `main` da Fase 6. Só se acumulam no JOGO e com o ciclista a andar.
+- **D+ / D−**: somam-se as diferenças da altitude do **eixo** do trilho entre frames (as positivas para D+ e as negativas para D−). Usa-se o eixo e não o ponto desviado (A/D), para baterem com as estatísticas do trilho. Saltos de `s` com mais de 5 m (Backspace, loop) não contam: senão, o loop do fim (39 m) para o início (418 m) somava +379 m.
+- **Declive** = derivada da altura em ordem ao comprimento de arco, no sentido do movimento:
+  ```
+  declive_bruto(s) = (h(s+5) − h(s−5)) / distância_horizontal(s−5, s+5)      (diferença central, janela de 10 m)
+  alvo = sinal(v) · declive_bruto(s)                                          (em marcha-atrás, uma subida é descida)
+  declive ← declive + (alvo − declive)·(1 − e^(−dt/0,6 s))                     (filtro de 1.ª ordem, independente dos FPS)
+  ```
+  A janela de 10 m tira os vincos dos triângulos de 10 m, e o filtro tira o que resta. Divide-se pela distância **horizontal** porque é assim que um declive em % se define (100% = 45°).
+- **Valores sem tremer**: altitude, declive e velocidade mostram-se com **histerese**: o número mostrado só muda quando o valor verdadeiro se afasta **mais de 0,6** dele. Assim, um valor a oscilar à volta de 301,5 não alterna 301/302/301. A velocidade pode mudar a cada frame (é a única que varia depressa).
+
+**Verificado** com um programa de teste, a percorrer o trilho todo a 20 km/h:
+
+| | 30 FPS | 60 FPS | 144 FPS | estatísticas do trilho |
+|---|---|---|---|---|
+| D+ / D− (m) | 49,0 / 427,8 | 49,0 / 427,8 | 49,1 / 427,9 | 48,8 / 427,6 |
+| declive máx. suavizado (janela 10 m crua) | 18,1% (20,0%) | 18,1% | 18,1% | 19,0% |
+| tempo (s), esperado L/v = 1285,8 | 1285,7 | 1285,6 | 1288,0 | — |
+
+"Tremores" (o número mostrado volta ao valor anterior em menos de 0,5 s), no trilho todo:
+
+| valor | declive a 1 m, sem filtro | arredondar | arredondar + histerese 0,6 |
+|---|---|---|---|
+| declive (%) | 568 | 10 | **3** |
+| altitude (m) | — | 2 | **0** |
+
+- A 144 FPS o tempo dá 1288 s em vez de 1285,8 s (0,17%). Isto é a **precisão do `float`** em `Ride::s`: a 7 km, cada passo de 3,9 cm é arredondado a ~0,5 mm (ulp do float a 7000). É conhecido e pequeno. Passar `s` para `double` mexeria em todas as interfaces (`Trail::pointAt`, a câmara, a bicicleta), e fica anotado.
+- Opção `--screenshot-hud`: o ciclista vai a andar (os 10 frames até gravar são ~0,5 m), e as estatísticas são as de ter andado desde o início em piloto automático. Também funciona com `--follow`.
+
 ---
 
 ## Checklist do enunciado
@@ -968,6 +1000,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| HUD: painel de dados (velocidade, declive suavizado com sinal/cor, altitude, distância, tempo, D+/D−, com histerese) | `Hud::drawDataPanel`, `Hud::Stats` | `--screenshot-hud` |
 | HUD: minimapa circular por FBO (render-to-texture) com bússola heading-up/north-up | `src/Minimap.{h,cpp}`, `src/Hud.{h,cpp}`, `Terrain::renderRegion`, `UI::imageCircle` | I, O, `--screenshot-hud`, `--bench` |
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |

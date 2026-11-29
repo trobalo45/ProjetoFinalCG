@@ -376,7 +376,8 @@ int main(int argc, char** argv) {
         Ride ride;
         // Resumo do percurso (menu de pausa): tempo a andar e distancia
         // percorrida (odometro: conta voltas e marcha-atras).
-        float rideTime = 0.0f, odometer = 0.0f;
+        Hud::Stats stats;          // tempo, odometro, D+/D-, velocidade maxima, declive suavizado
+        Hud::Display hudDisplay;   // valores do painel com histerese
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
         if (shot == Shot::None || shot == Shot::Hud || followAt >= 0.0f) camera.setMode(trailView);
@@ -389,32 +390,47 @@ int main(int argc, char** argv) {
         }
         const bool startInMenu =
             (!bench && shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu || shot == Shot::Transition;
-        if (shot == Shot::Hud) {
-            if (followAt < 0.0f) ride.s = 0.4f * trail.length();
-            if (speedAt < 0.0f) ride.speed = ride.autoSpeedKmh / 3.6f;
-            ride.paused = false;
-            odometer = ride.s;
-            rideTime = ride.s / (ride.autoSpeedKmh / 3.6f);
-        }
-        if (shot == Shot::Pause) {
-            // Screenshot da pausa: como se tivesse andado do inicio ate aqui em
-            // piloto automatico (o resumo usa esse tempo).
-            if (followAt < 0.0f) ride.s = 0.4f * trail.length();
-            ride.paused = false;
-            odometer = ride.s;
-            rideTime = ride.s / (ride.autoSpeedKmh / 3.6f);
-        }
+        // Screenshots (HUD, pausa, fim): estatisticas como se tivesse andado do
+        // inicio ate s em piloto automatico (num screenshot nao ha tempo real).
+        auto simulateStatsTo = [&](float s) {
+            stats.reset();
+            const float v = ride.autoSpeedKmh / 3.6f;
+            stats.time = s / v;
+            stats.odometer = s;
+            stats.maxSpeed = v;
+            float prev = trail.pointAt(0.0f).y;
+            for (float x = 1.0f; x <= s; x += 1.0f) {
+                float y = trail.pointAt(x).y;
+                if (y > prev) stats.gain += y - prev;
+                else stats.loss += prev - y;
+                prev = y;
+            }
+            stats.started = true;
+            stats.lastAlt = trail.pointAt(s).y;
+            stats.lastS = s;
+            stats.slope = Hud::slopeAt(trail, s);
+        };
         GameState gs(startInMenu ? AppState::Menu : AppState::Playing);
         if (startInMenu) camera.setMode(CameraMode::Showcase);
         if (followAt >= 0.0f) {
             ride.s = std::min(followAt, trail.length());
             ride.paused = true;  // imagem fixa nesse ponto
         }
-        if (shot != Shot::None) ride.paused = true;
+        // Screenshots: imagem fixa. Exceto o do HUD, em que o ciclista vai a andar
+        // (os 10 frames ate gravar sao ~0.5 m) para o painel mostrar a velocidade.
+        if (shot != Shot::None && shot != Shot::Hud) ride.paused = true;
         ride.lateral = lateralAt;
         if (speedAt >= 0.0f) {
             ride.autoSpeedKmh = speedAt;
             ride.speed = speedAt / 3.6f;  // em pausa: so serve para a inclinacao
+        }
+        // HUD e pausa: o ciclista a 40% do trilho (ou no --follow) e as
+        // estatisticas como se tivesse andado ate la (DEPOIS do --follow e do --speed).
+        if (shot == Shot::Hud || shot == Shot::Pause) {
+            if (followAt < 0.0f) ride.s = 0.4f * trail.length();
+            ride.paused = false;
+            if (shot == Shot::Hud && speedAt < 0.0f) ride.speed = ride.autoSpeedKmh / 3.6f;
+            simulateStatsTo(ride.s);
         }
         Input::printHelp();
 
@@ -502,7 +518,8 @@ int main(int argc, char** argv) {
             ride.speed = 0.0f;
             ride.lateral = ride.latVel = 0.0f;
             ride.paused = false;
-            rideTime = odometer = 0.0f;
+            stats.reset();
+            hudDisplay = Hud::Display{};
         };
         TrailMap trailMap;
         Menus::RideSummary lastSummary;  // o painel da pausa desvanece com os valores que tinha
@@ -645,7 +662,7 @@ int main(int argc, char** argv) {
             if (Input::wasPressed(Action::Pause) && playing) ride.paused = !ride.paused;
             if (Input::wasPressed(Action::Restart) && playing) {
                 ride.restart();
-                rideTime = odometer = 0.0f;
+                stats.reset();
             }
             if (Input::wasPressed(Action::ToggleLoop) && playing) {
                 ride.loop = !ride.loop;
@@ -665,10 +682,7 @@ int main(int argc, char** argv) {
             if (gs.simulationRuns()) {
                 ride.update(dt, onTrail && Input::isDown(Action::Forward), onTrail && Input::isDown(Action::Back),
                             steer, trail.length(), trailHalfWidth);
-                if (!ride.paused && !ride.finished) {
-                    rideTime += dt;
-                    odometer += std::fabs(ride.speed) * dt;
-                }
+                stats.update(dt, ride, trail, !ride.paused && !ride.finished);
             }
             if (ride.collided) {
                 collisionUntil = now + 0.5;
@@ -915,8 +929,8 @@ int main(int argc, char** argv) {
                 Menus::RideSummary sum;
                 sum.distance = ride.s;
                 sum.total = trail.length();
-                sum.odometer = odometer;
-                sum.time = rideTime;
+                sum.odometer = stats.odometer;
+                sum.time = stats.time;
                 sum.altitude = trail.pointAt(ride.s, ride.lateral).y;
                 lastSummary = sum;
                 ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
@@ -937,6 +951,8 @@ int main(int argc, char** argv) {
                 glm::vec3 rd = bike.loaded() ? bike.forward() : trail.tangentAt(ride.s);
                 ui.begin(fbW, fbH, glm::vec2(-1), false, false);
                 Hud::drawMinimap(ui, minimap, rp, Hud::bearingDeg(rd), northUp, a);
+                Hud::drawDataPanel(ui, hudDisplay, stats, ride.paused || ride.finished ? 0.0f : ride.speed,
+                                   trail.pointAt(ride.s, ride.lateral).y, ride.s, trail.length(), a);
                 ui.end();
             } else if (gs.is(AppState::Transition) && gs.timeInState() < kMenuFadeTime) {
                 // O menu de onde se veio desvanece nos primeiros 0.4 s (sem rato).
