@@ -37,6 +37,16 @@ struct RideSummary {
 };
 enum class PauseChoice { None, Continue, Restart, MainMenu, Quit };
 
+// Resultados do fim do trilho (Fase 7).
+struct Results {
+    float time = 0.0f, distance = 0.0f, odometer = 0.0f, maxSpeed = 0.0f;  // s, m, m, m/s
+    float gain = 0.0f, loss = 0.0f;                                        // D+ / D- (m)
+};
+enum class EndChoice { None, Restart, MainMenu };
+// Painel centrado com os resultados e os botoes Recomecar / Menu inicial
+// (os mesmos componentes da pausa: painel, linhas rotulo/valor, botoes).
+EndChoice drawResults(UI& ui, const Results& r, float alpha);
+
 // Painel da pausa (mesma largura do do menu, centrado na vertical).
 glm::vec4 pausePanel(float fbW, float fbH);
 PauseChoice drawPause(UI& ui, const RideSummary& r, float alpha);

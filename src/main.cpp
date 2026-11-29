@@ -19,6 +19,7 @@
  *   --transition-at x          fracao da transicao no screenshot (por omissao 0.5)
  *   --screenshot-pause f.jpg   menu de pausa (ciclista a 40% do trilho, ou no --follow)
  *   --screenshot-hud f.jpg     jogo com o HUD (ciclista a 40% do trilho, ou no --follow)
+ *   --screenshot-end f.jpg     painel de fim do trilho (resultados)
  *   --no-hud / --north-up      HUD escondido (tecla I) / minimapa com o norte para cima (tecla O)
  *   --minimap-hz x             atualizacoes do minimapa por segundo (0 = todos os frames)
  *   --bench                    mede os FPS com e sem minimapa (sem vsync) e sai
@@ -97,7 +98,7 @@ const char* modeName(TrailMode m) {
     return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
-enum class Shot { None, Default, Top, Ground, Menu, Transition, Pause, Hud };
+enum class Shot { None, Default, Top, Ground, Menu, Transition, Pause, Hud, End };
 
 // Compila um programa novo. Em caso de erro devolve nullptr e mostra o log,
 // para que o R (recarregar) nao rebente a aplicacao por causa de um erro de sintaxe.
@@ -250,6 +251,7 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-transition" && hasNext) { shot = Shot::Transition; shotPath = argv[++i]; }
         else if (a == "--screenshot-pause" && hasNext) { shot = Shot::Pause; shotPath = argv[++i]; }
         else if (a == "--screenshot-hud" && hasNext) { shot = Shot::Hud; shotPath = argv[++i]; }
+        else if (a == "--screenshot-end" && hasNext) { shot = Shot::End; shotPath = argv[++i]; }
         else if (a == "--no-hud") showHud = false;
         else if (a == "--north-up") northUp = true;
         else if (a == "--minimap-hz" && hasNext) minimapHz = std::stof(argv[++i]);
@@ -383,7 +385,8 @@ int main(int argc, char** argv) {
         profile.build(trail);
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
-        if (shot == Shot::None || shot == Shot::Hud || followAt >= 0.0f) camera.setMode(trailView);
+        if (shot == Shot::None || shot == Shot::Hud || shot == Shot::End || followAt >= 0.0f)
+            camera.setMode(trailView);
 
         // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
         // --follow vao direto para o jogo, como ate a Fase 5.
@@ -429,6 +432,11 @@ int main(int argc, char** argv) {
         }
         // HUD e pausa: o ciclista a 40% do trilho (ou no --follow) e as
         // estatisticas como se tivesse andado ate la (DEPOIS do --follow e do --speed).
+        if (shot == Shot::End) {  // no fim, como se tivesse feito o trilho todo em piloto automatico
+            ride.s = trail.length();
+            ride.finished = true;
+            simulateStatsTo(ride.s);
+        }
         if (shot == Shot::Hud || shot == Shot::Pause) {
             if (followAt < 0.0f) ride.s = 0.4f * trail.length();
             ride.paused = false;
@@ -526,6 +534,8 @@ int main(int argc, char** argv) {
         };
         TrailMap trailMap;
         Menus::RideSummary lastSummary;  // o painel da pausa desvanece com os valores que tinha
+        Menus::Results lastResults;      // idem, painel do fim do trilho
+        float endTimer = 0.0f;           // s desde que o ciclista chegou ao fim (JOGO)
         Camera savedCamera = camera;  // camara de jogo guardada ao abrir a pausa
         if (startInMenu) resetRide();
 
@@ -535,9 +545,12 @@ int main(int argc, char** argv) {
         // jogo comeca exatamente onde a transicao acabou: sem salto).
         CameraTransition transition;
         const float kTransitionTime = 2.5f, kMenuFadeTime = 0.4f, kLaunchTime = 3.0f;
-        bool transitionFromMenu = true;
-        auto beginTransition = [&](bool fromMenu) {
-            transitionFromMenu = fromMenu;
+        // De onde veio a transicao: decide o painel que desvanece e se o nevoeiro
+        // tem de voltar aos poucos (so da pausa, onde estava desligado).
+        enum class TransFrom { Menu, Pause, End };
+        TransFrom transitionFrom = TransFrom::Menu;
+        auto beginTransition = [&](TransFrom source) {
+            transitionFrom = source;
             resetRide();
             if (bike.loaded()) bike.update(trail, ride, 0.0f);  // bicicleta no inicio
             CameraPose from = camera.pose();
@@ -605,7 +618,8 @@ int main(int argc, char** argv) {
             bool pauseRequested = escPressed && playing;
             bool resumeRequested = escPressed && gs.is(AppState::Paused);
             if (shot == Shot::Pause && playing) pauseRequested = true;
-            bool startPressed = Input::wasPressed(Action::Confirm) && gs.is(AppState::Menu);
+            const bool confirmPressed = Input::wasPressed(Action::Confirm);
+            bool startPressed = confirmPressed && gs.is(AppState::Menu);
             if (Input::wasPressed(Action::Help)) Input::printHelp();
             if (Input::wasPressed(Action::Wireframe)) {
                 wireframe = !wireframe;
@@ -712,7 +726,7 @@ int main(int argc, char** argv) {
                 camera.lensShift = 2.0f * freeCenter / float(std::max(fbW0, 1)) - 1.0f;
                 camera.showcase(bike, terrain, gs.timeInState());
                 if (shot == Shot::Transition) startPressed = true;  // screenshot do meio da transicao
-                if (startPressed && gs.go(AppState::Transition)) beginTransition(true);
+                if (startPressed && gs.go(AppState::Transition)) beginTransition(TransFrom::Menu);
             }
             // JOGO -> PAUSA: guarda a camara de jogo (para voltar sem salto) e
             // passa para a vista de cima.
@@ -721,6 +735,13 @@ int main(int argc, char** argv) {
                 camera.setMode(CameraMode::TopDown);
             }
             if (resumeRequested && gs.go(AppState::Playing)) camera = savedCamera;
+            // JOGO -> FIM: chegou ao fim do trilho sem loop. Espera 0.8 s (ve-se a
+            // bicicleta parar) e mostra os resultados; a camara de jogo fica parada.
+            if (gs.is(AppState::Playing)) {
+                endTimer = ride.finished && !ride.loop ? endTimer + dt : 0.0f;
+                if ((endTimer > 0.8f || (shot == Shot::End && ride.finished)) && gs.go(AppState::Finished))
+                    endTimer = 0.0f;
+            }
             // PAUSA: o estado atual visto de CIMA, na vertical (TopDown,
             // ortografica), centrado no ciclista e com o trilho todo visivel na
             // parte do ecra a direita do painel (lens shift, como no menu).
@@ -835,7 +856,7 @@ int main(int argc, char** argv) {
             // sai da pausa ("Recomecar") o nevoeiro volta aos poucos (mesmo u da
             // camara): sem isso, a 12 km de altura a imagem ficava de repente branca.
             float frameFog = gs.is(AppState::Paused) ? 0.0f : fogDensity;
-            if (gs.is(AppState::Transition) && !transitionFromMenu)
+            if (gs.is(AppState::Transition) && transitionFrom == TransFrom::Pause)
                 frameFog = fogDensity * CameraTransition::ease(gs.timeInState() / kTransitionTime);
             const Fog fog{frameFog, kSkyColor, showSky,
                           glm::vec4(terrain.minX(), terrain.minZ(), terrain.minX() + terrain.width(),
@@ -929,7 +950,7 @@ int main(int argc, char** argv) {
             bool clicked = Input::mouseClicked();
             if (gs.is(AppState::Menu)) {
                 ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
-                if (Menus::drawStart(ui, 1.0f) && gs.go(AppState::Transition)) beginTransition(true);
+                if (Menus::drawStart(ui, 1.0f) && gs.go(AppState::Transition)) beginTransition(TransFrom::Menu);
                 ui.end();
             } else if (gs.is(AppState::Paused)) {
                 Menus::RideSummary sum;
@@ -943,12 +964,31 @@ int main(int argc, char** argv) {
                 Menus::PauseChoice choice = Menus::drawPause(ui, sum, 1.0f);
                 ui.end();
                 if (choice == Menus::PauseChoice::Continue && gs.go(AppState::Playing)) camera = savedCamera;
-                if (choice == Menus::PauseChoice::Restart && gs.go(AppState::Transition)) beginTransition(false);
+                if (choice == Menus::PauseChoice::Restart && gs.go(AppState::Transition)) beginTransition(TransFrom::Pause);
                 if (choice == Menus::PauseChoice::MainMenu && gs.go(AppState::Menu)) {
                     resetRide();
                     camera.setMode(CameraMode::Showcase);
                 }
                 if (choice == Menus::PauseChoice::Quit) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            } else if (gs.is(AppState::Finished)) {
+                Menus::Results res;
+                res.time = stats.time;
+                res.distance = ride.s;
+                res.odometer = stats.odometer;
+                res.maxSpeed = stats.maxSpeed;
+                res.gain = stats.gain;
+                res.loss = stats.loss;
+                lastResults = res;
+                float a = shot != Shot::None ? 1.0f : std::clamp(gs.timeInState() / 0.4f, 0.0f, 1.0f);
+                ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
+                Menus::EndChoice choice = Menus::drawResults(ui, res, a);
+                ui.end();
+                if (confirmPressed) choice = Menus::EndChoice::Restart;
+                if (choice == Menus::EndChoice::Restart && gs.go(AppState::Transition)) beginTransition(TransFrom::End);
+                if (choice == Menus::EndChoice::MainMenu && gs.go(AppState::Menu)) {
+                    resetRide();
+                    camera.setMode(CameraMode::Showcase);
+                }
             } else if (hudOn) {
                 // HUD: entra com fade (0.5 s) sempre que se entra no JOGO.
                 float a = std::clamp(gs.timeInState() / 0.5f, 0.0f, 1.0f);
@@ -965,8 +1005,9 @@ int main(int argc, char** argv) {
                 // O menu de onde se veio desvanece nos primeiros 0.4 s (sem rato).
                 float a = 1.0f - gs.timeInState() / kMenuFadeTime;
                 ui.begin(fbW, fbH, glm::vec2(-1), false, false);
-                if (transitionFromMenu) Menus::drawStart(ui, a);
-                else Menus::drawPause(ui, lastSummary, a);
+                if (transitionFrom == TransFrom::Menu) Menus::drawStart(ui, a);
+                else if (transitionFrom == TransFrom::Pause) Menus::drawPause(ui, lastSummary, a);
+                else Menus::drawResults(ui, lastResults, a);
                 ui.end();
             }
 

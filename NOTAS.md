@@ -743,12 +743,13 @@ Testado num programa à parte (FBO 1600×900): acentos, travessão, setas, canto
     +---------------------------------------------- Menu inicial -------------------+
                                                      (Sair: fecha a app)
 ```
-| de \ para | menu | transição | jogo | pausa |
-|---|---|---|---|---|
-| menu | – | sim | – | – |
-| transição | – | – | sim | – |
-| jogo | – | – | – | sim |
-| pausa | sim | sim | sim | – |
+| de \ para | menu | transição | jogo | pausa | fim (Fase 7) |
+|---|---|---|---|---|---|
+| menu | – | sim | – | – | – |
+| transição | – | – | sim | – | – |
+| jogo | – | – | – | sim | sim |
+| pausa | sim | sim | sim | – | – |
+| fim | sim | sim | – | – | – |
 
 - `GameState::go(to)` só aceita as transições da tabela e devolve `false` nas outras. Assim, por exemplo, um Esc durante a transição ou um Enter durante o jogo não fazem nada, sem `if`s espalhados pelo `main`. Testado à parte: a tabela acima saiu do próprio código, e a sequência menu → transição → jogo → pausa → recomeçar → jogo → pausa → menu é aceite, enquanto menu → jogo e transição → pausa são recusadas.
 - Cada estado decide quatro coisas. Se a **simulação** anda: só no JOGO (no menu a bicicleta está parada no início, e a pausa congela-a). **Quem controla a câmara**: apresentação no MENU, interpolação na TRANSIÇÃO, câmara de jogo no JOGO, vista de cima na PAUSA. Se o **cursor** está preso (JOGO, TRANSIÇÃO) ou livre (MENU, PAUSA). E **que UI** se desenha por cima.
@@ -930,6 +931,13 @@ A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **de
 - **Sem tapar**: 540 pontos de largura no centro, ou, se a janela for estreita, começa à direita do painel de dados e encolhe (testado com 900×700). Na 1.ª pessoa fica sobre a parte de baixo da forqueta, com o trilho à frente e o guiador livres. Na 3.ª pessoa fica por baixo da bicicleta.
 - `docs/fase7_hud_primeira_pessoa.jpg`, `docs/fase7_hud_terceira_pessoa.jpg`.
 
+### 4. Fim do trilho (estado FIM, `Menus::drawResults`)
+- **Estado novo na máquina de estados**: `JOGO → FIM` quando o ciclista chega ao fim **sem loop**, 0,8 s depois de chegar (vê-se a bicicleta parar). `FIM → TRANSIÇÃO` com "Recomeçar" (ou Enter) e `FIM → MENU` com "Menu inicial". No FIM a simulação está parada, o cursor fica livre, o HUD esconde-se e a câmara de jogo fica parada no fim do trilho, por trás do painel.
+- **Painel de resultados** (centrado): tempo total, distância, velocidade média (odómetro / tempo), velocidade **máxima** (nova em `Hud::Stats`), D+ e D−. Reutiliza os componentes da pausa: o painel com sombra e título (`panelWithTitle`), as linhas rótulo/valor (`summaryRows`), os botões e a formatação mm:ss com vírgula decimal. A altura vem do conteúdo.
+- **Recomeçar** faz de novo a transição (Bézier + slerp). A transição guarda agora **de onde veio** (menu, pausa ou fim): isso decide o painel que desvanece e se o nevoeiro volta aos poucos (só a partir da pausa, onde estava desligado; a partir do fim, o nevoeiro já está ligado).
+- **Testado** à parte: com o ciclista a 4 m do fim, sozinho (num build temporário, com "Recomeçar" forçado), a consola mostrou `jogo → fim`, `fim → transição` (um voo de 4,5 km, com uma folga mínima ao terreno de 52 m) e `transição → jogo`. O screenshot final mostrou o ciclista no início, a meio do arranque suave (10 km/h), com as estatísticas a zero e o HUD de volta.
+- `docs/fase7_fim_do_trilho.jpg` (`--screenshot-end f.jpg`): como se tivesse feito o trilho todo em piloto automático, dá 21:25, 7,14 km, 20,0 km/h, D+ 49 m e D− 428 m. D+ e D− coincidem com as estatísticas do trilho.
+
 ---
 
 ## Checklist do enunciado
@@ -1012,6 +1020,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| Fim do trilho: painel de resultados (tempo, velocidades média/máxima, D+/D−) com Recomeçar / Menu inicial | estado `AppState::Finished`, `Menus::drawResults` | `--screenshot-end` |
 | HUD: perfil de elevação (pré-calculado; área, parte percorrida, marcador, rótulos) | `Hud::Profile`, `Hud::drawProfile` | `--screenshot-hud` |
 | HUD: painel de dados (velocidade, declive suavizado com sinal/cor, altitude, distância, tempo, D+/D−, com histerese) | `Hud::drawDataPanel`, `Hud::Stats` | `--screenshot-hud` |
 | HUD: minimapa circular por FBO (render-to-texture) com bússola heading-up/north-up | `src/Minimap.{h,cpp}`, `src/Hud.{h,cpp}`, `Terrain::renderRegion`, `UI::imageCircle` | I, O, `--screenshot-hud`, `--bench` |

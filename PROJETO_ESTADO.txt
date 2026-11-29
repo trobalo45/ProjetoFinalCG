@@ -74,6 +74,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --screenshot-transition f.jpg [--transition-at x],
                        --screenshot-pause f.jpg, --screenshot-hud f.jpg,
                        --no-hud, --north-up, --minimap-hz x, --bench,
+                       --screenshot-end f.jpg,
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -241,6 +242,8 @@ BikeTrail/
   histerese 0,6 (o último dígito não treme).
   Perfil de elevação em baixo ao centro (polilinha pré-calculada com a
   mesma s do ciclista; parte percorrida a azul; marcador).
+  Fim do trilho (sem loop): estado FIM com painel de resultados (tempo,
+  vel. média/máxima, D+/D−) e Recomeçar / Menu inicial.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -295,6 +298,8 @@ FEITO
   [x] Fase 5 — bicicleta 3D (N), 1.ª / 3.ª pessoa (V)
   [x] Fase 6 — contacto das rodas sem solavancos, livery UBI (U), texto
       e UI (stb_truetype), menu inicial, transição, menu de pausa (Esc)
+  [x] Fase 7 — HUD: minimapa por FBO com bússola (I, O), painel de dados,
+      perfil de elevação, fim do trilho com resultados
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -313,10 +318,13 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       à de antes, também na livre), Recomeçar (voo de cima), Menu inicial,
       Sair; redimensionar a janela com o menu e a pausa abertos; cursor
       livre nos menus e preso no jogo; arranque suave de 3 s; U (livery)
+  [ ] Fase 7: HUD a andar (I, O; o mapa e o anel a rodar suave nas curvas;
+      declive a mudar de cor; perfil a avançar); redimensionar a janela
+      com o HUD; chegar ao fim sem loop (painel de resultados, Recomeçar,
+      Menu inicial, Enter); FPS no título com e sem HUD (I)
 
 PRÓXIMO
-  [ ] Fase 7 — HUD (ver plano): reutiliza a UI (Fase 6) e a câmara TopDown
-      + TrailMap da pausa para o minimapa
+  [ ] Fase 8 — dados reais (DGT + GPX), ver plano
 
 
 --------------------------------------------------------------------------
@@ -327,7 +335,8 @@ Fase 5  FEITA: bicicleta 3D (ver secção 4). Falta (opcional): ciclista,
         sombra da bicicleta (shadow mapping), normal mapping (tangentes
         já geradas).
 Fase 6  FEITA: menu inicial, transição, pausa, UI com texto, livery.
-Fase 7  HUD: minimapa circular (2.º viewport + projeção ortográfica vista
+Fase 7  FEITA: HUD (minimapa por FBO + bússola, painel, perfil, fim).
+        Plano original: minimapa circular (2.º viewport + projeção ortográfica vista
         de cima, trilho percorrido noutra cor, seta do ciclista) com
         bússola à volta (heading-up / north-up); painel com velocidade,
         altitude, declive, distância, tempo, D+/D-; perfil de elevação.
@@ -436,3 +445,5 @@ Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 29 nov 2026  Fase 7: painel de dados do HUD e estatísticas do percurso
              (Hud::Stats: tempo, odómetro, D+/D−, vel. máx., declive).
 29 nov 2026  Fase 7: perfil de elevação do HUD.
+29 nov 2026  Fase 7: fim do trilho (estado FIM, painel de resultados com
+             Recomeçar / Menu inicial); Fase 7 concluída.

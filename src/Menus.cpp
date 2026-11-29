@@ -108,35 +108,52 @@ glm::vec4 pausePanel(float fbW, float fbH) {
     return glm::vec4(m, 0.5f * (fbH - h), w, h);
 }
 
+// ---- Componentes partilhados pela pausa e pelos resultados ----
+// Painel (com sombra) e titulo; devolve o y por baixo do titulo.
+static float panelWithTitle(UI& ui, glm::vec4 P, float pad, const char* title, float a) {
+    const float s = ui.scale();
+    ui.rect(P.x, P.y + 10.0f * s, P.z, P.w, 26.0f * s, glm::vec4(0, 0, 0, 0.35f * a), 40.0f * s);
+    ui.rect(P.x, P.y, P.z, P.w, 26.0f * s, fade(kPanel, a));
+    ui.text(FontId::Title, 48, P.x + pad - 3.0f * s, P.y + pad, title, fade(kText, a));
+    return P.y + pad + ui.lineHeight(FontId::Title, 48) + 18.0f * s;
+}
+
+struct SummaryRow { const char* label; std::string value; };
+// Linhas "rotulo ............ valor"; devolve o y por baixo da ultima.
+static float summaryRows(UI& ui, float x, float y, float cw, const SummaryRow* rows, int n, float a) {
+    const float s = ui.scale();
+    for (int i = 0; i < n; ++i) {
+        ui.text(FontId::Regular, 18, x, y, rows[i].label, fade(kMuted, a));
+        ui.text(FontId::Bold, 18, x + cw, y, rows[i].value, fade(kText, a), Align::Right);
+        y += 34.0f * s;
+    }
+    return y;
+}
+
+static std::string mmss(float t) {
+    char b[16];
+    std::snprintf(b, sizeof(b), "%02d:%02d", int(t) / 60, int(t) % 60);
+    return b;
+}
+
 PauseChoice drawPause(UI& ui, const RideSummary& r, float a) {
     const float s = ui.scale();
     glm::vec4 P = pausePanel(ui.width(), ui.height());
     const float pad = 36.0f * s;
-    float x = P.x + pad, y = P.y + pad, cw = P.z - 2.0f * pad;
-    ui.rect(P.x, P.y + 10.0f * s, P.z, P.w, 26.0f * s, glm::vec4(0, 0, 0, 0.35f * a), 40.0f * s);
-    ui.rect(P.x, P.y, P.z, P.w, 26.0f * s, fade(kPanel, a));
-
-    ui.text(FontId::Title, 48, x - 3.0f * s, y, "Pausa", fade(kText, a));
-    y += ui.lineHeight(FontId::Title, 48) + 18.0f * s;
+    float x = P.x + pad, cw = P.z - 2.0f * pad;
+    float y = panelWithTitle(ui, P, pad, "Pausa", a);
 
     // Resumo do percurso: rotulo a esquerda, valor a direita.
-    int mins = int(r.time) / 60, secs = int(r.time) % 60;
-    char tbuf[16];
-    std::snprintf(tbuf, sizeof(tbuf), "%02d:%02d", mins, secs);
     float avg = r.time > 1.0f ? r.odometer / r.time * 3.6f : 0.0f;
     float pct = r.total > 0.0f ? 100.0f * r.distance / r.total : 0.0f;
-    struct Row { const char* label; std::string value; } rows[] = {
+    const SummaryRow rows[] = {
         {"Distância", num("%.2f", r.distance / 1000.0f) + " / " + num("%.2f", r.total / 1000.0f) + " km"},
         {"Percurso", num("%.0f", pct) + " %"},
-        {"Tempo", tbuf},
+        {"Tempo", mmss(r.time)},
         {"Velocidade média", num("%.1f", avg) + " km/h"},
         {"Altitude", num("%.0f", r.altitude) + " m"},
     };
-    for (const Row& row : rows) {
-        ui.text(FontId::Regular, 18, x, y, row.label, fade(kMuted, a));
-        ui.text(FontId::Bold, 18, x + cw, y, row.value, fade(kText, a), Align::Right);
-        y += 34.0f * s;
-    }
+    y = summaryRows(ui, x, y, cw, rows, 5, a);
     // Barra de progresso (mesmo azul do trilho percorrido no mapa).
     y += 6.0f * s;
     float bh = 8.0f * s;
@@ -157,6 +174,37 @@ PauseChoice drawPause(UI& ui, const RideSummary& r, float a) {
     if (ui.button("p_quit", x, y, cw, bhh, "Sair", false, a)) c = PauseChoice::Quit;
     y += bhh + 14.0f * s;
     ui.text(FontId::Regular, 15, x + 0.5f * cw, y, "Esc para continuar", fade(kMuted, a), Align::Center);
+    return c;
+}
+
+EndChoice drawResults(UI& ui, const Results& r, float a) {
+    const float s = ui.scale();
+    // Altura pelo conteudo: titulo + 6 linhas + 2 botoes + dica (centrado no ecra).
+    const float pad = 36.0f * s;
+    const float content = ui.lineHeight(FontId::Title, 48) + 18.0f * s + 6 * 34.0f * s + 14.0f * s +
+                          2 * 56.0f * s + 14.0f * s + 14.0f * s + ui.lineHeight(FontId::Regular, 15);
+    const float w = std::min(520.0f * s, ui.width() - 72.0f * s);
+    const float h = std::min(content + 2.0f * pad, ui.height() - 72.0f * s);
+    glm::vec4 P(0.5f * (ui.width() - w), 0.5f * (ui.height() - h), w, h);
+    float x = P.x + pad, cw = P.z - 2.0f * pad;
+    float y = panelWithTitle(ui, P, pad, "Trilho concluído", a);
+    float avg = r.time > 1.0f ? r.odometer / r.time * 3.6f : 0.0f;
+    const SummaryRow rows[] = {
+        {"Tempo total", mmss(r.time)},
+        {"Distância", num("%.2f", r.distance / 1000.0f) + " km"},
+        {"Velocidade média", num("%.1f", avg) + " km/h"},
+        {"Velocidade máxima", num("%.1f", r.maxSpeed * 3.6f) + " km/h"},
+        {"D+", "+" + num("%.0f", r.gain) + " m"},
+        {"D−", "−" + num("%.0f", r.loss) + " m"},
+    };
+    y = summaryRows(ui, x, y, cw, rows, 6, a) + 14.0f * s;
+    const float bh = 56.0f * s, gap = 14.0f * s;
+    EndChoice c = EndChoice::None;
+    if (ui.button("e_restart", x, y, cw, bh, "Recomeçar", true, a)) c = EndChoice::Restart;
+    y += bh + gap;
+    if (ui.button("e_menu", x, y, cw, bh, "Menu inicial", false, a)) c = EndChoice::MainMenu;
+    y += bh + 14.0f * s;
+    ui.text(FontId::Regular, 15, x + 0.5f * cw, y, "Enter para recomeçar", fade(kMuted, a), Align::Center);
     return c;
 }
 

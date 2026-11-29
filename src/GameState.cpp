@@ -6,10 +6,13 @@ bool GameState::allowed(AppState from, AppState to) {
     switch (from) {
         case AppState::Menu: return to == AppState::Transition;
         case AppState::Transition: return to == AppState::Playing;
-        case AppState::Playing: return to == AppState::Paused;
+        case AppState::Playing: return to == AppState::Paused || to == AppState::Finished;
         case AppState::Paused:
             return to == AppState::Playing      // Continuar / Esc
                 || to == AppState::Transition   // Recomecar trilho (faz de novo a transicao)
+                || to == AppState::Menu;        // Menu inicial
+        case AppState::Finished:
+            return to == AppState::Transition   // Recomecar
                 || to == AppState::Menu;        // Menu inicial
     }
     return false;
@@ -29,6 +32,7 @@ const char* GameState::name(AppState s) {
         case AppState::Transition: return "transicao";
         case AppState::Playing: return "jogo";
         case AppState::Paused: return "pausa";
+        case AppState::Finished: return "fim";
     }
     return "?";
 }
