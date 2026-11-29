@@ -382,6 +382,7 @@ O erro cresce com o **quadrado** da distância e é inversamente proporcional ao
 | K / B (Fase 4) | skybox on/off / camera bobbing on/off |
 | V / N (Fase 5) | trilho: 1.ª / 3.ª pessoa / bicicleta visível ou escondida |
 | U (Fase 6) | bicicleta: livery UBI / cores originais |
+| I / O (Fase 7) | HUD on/off / minimapa: rumo para cima ou norte para cima |
 | Esc / Enter (Fase 6) | pausa (menu) / voltar ao jogo · confirmar no menu inicial (o Esc já não sai da app) |
 | A / D (Fase 4) | manual, câmara do trilho: desviar para a esquerda / direita (na câmara livre continuam a mover a câmara) |
 
@@ -834,6 +835,59 @@ proj' = T(Δ, 0, 0) · proj                              (lens shift: centrado n
 
 ---
 
+## Fase 7: HUD
+
+### Regras gerais
+- O HUD só aparece no estado **JOGO**. Entra com um fade de 0,5 s sempre que se entra no jogo (fim da transição, voltar da pausa) e esconde-se no menu, na transição e na pausa. Usa a UI da Fase 6 (Inter, painéis semitransparentes de cantos arredondados, azul UBI), em píxeis do framebuffer e com a escala `altura/900`, por isso adapta-se à janela e ao Retina.
+- Com as duas teclas novas, a lista do menu inicial deixou de caber: o Esc e o "Rato" ficavam por baixo do botão. Agora a altura das linhas (e o tamanho da letra, entre 11 e 16 pt) é calculada a partir do espaço entre o título e o botão e do número de teclas. Acrescentar teclas à tabela já não faz a lista transbordar (testado com janelas de 1280×800 e 1000×620).
+- Teclas novas (grupo "HUD", aparecem na lista do menu inicial e no H): **I** mostra/esconde o HUD todo; **O** alterna o minimapa entre rumo para cima e norte para cima. Confirmado na tabela `kBindings`: I e O não estavam atribuídas. A Fase 1 usava C, que estava livre, mas I ("interface") e O ("orientação") são mais fáceis de lembrar.
+- Opções: `--no-hud`, `--north-up`, `--minimap-hz x`, `--screenshot-hud f.jpg` (jogo com HUD, ciclista a 40% do trilho ou no `--follow`) e `--bench`.
+
+### 1. Minimapa circular por FBO, com bússola (`src/Minimap.{h,cpp}`, `Hud::drawMinimap`)
+**Render-to-texture.** A vista de cima (a mesma câmara da pausa: `lookAt` na vertical com o norte para cima e projeção **ortográfica**, aqui com 760 m de lado, centrada no ciclista) é desenhada para um **Framebuffer Object** com:
+- uma **textura de cor** `GL_RGBA8` de 512², com mipmaps (é o que se vai ler depois);
+- um **renderbuffer de profundidade** de 24 bits (só se usa durante o desenho; nunca se lê, por isso não precisa de ser textura).
+
+`glBindFramebuffer` desvia o desenho para o FBO (viewport 512²). No fim volta-se ao framebuffer 0 (o ecrã), repõe-se o viewport e a cor de fundo, e geram-se os mipmaps (`glGenerateMipmap`). Depois a UI desenha essa textura **num círculo**.
+
+**Porque é melhor do que um segundo viewport direto no ecrã:**
+- **Recorte circular com borda suave**: um viewport (e o scissor) é sempre retangular. Com a textura, o fragment shader da UI faz `alpha = 1 − smoothstep(−1, 1, |p| − r)`, um círculo com antialiasing.
+- **Resolução própria**: 512², independente da janela, e com mipmaps, porque o círculo no ecrã é mais pequeno do que a textura e assim não cintila.
+- **Atualizar menos vezes**: entre atualizações, a textura guardada continua a ser mostrada. Com um viewport direto, o terreno teria de ser redesenhado em todos os frames.
+- **Rotação e deslocamento ao mostrar**: o mapa é renderizado sempre com o **norte para cima**. O heading-up (rodar o mapa) e o pequeno deslocamento do ciclista desde a última atualização fazem-se nas **UV**, a cada frame (`UI::imageCircle`). A rotação de UV é afim, por isso basta rodar as UV dos 4 cantos do quad e a GPU interpola:
+  ```
+  uv(canto) = uvCentro + R(−ângulo) · (dx, −dy) · (raio_uv / raio_px)
+  uvCentro  = (0,5; 0,5) + (x_atual − x_FBO, −(z_atual − z_FBO)) / lado
+  ```
+  O mapa roda e anda suave mesmo atualizado a 20 Hz: a 20 km/h, o ciclista anda 0,28 m entre atualizações, e com o deslocamento compensado isso não se vê.
+
+**No minimapa**: o terreno (com a máscara do trilho), o trilho completo (`TrailMap` da pausa: o percorrido a azul e o que falta a branco), e no centro uma **seta** com a direção do ciclista. A seta é desenhada pela UI a cada frame e não no FBO, para rodar suave.
+
+**Bússola** (anel à volta do mapa): N/E/S/O (o N a vermelho), marcas a cada 30°, e por cima o **rumo** no formato "NE 47°" (rosa dos ventos de 8 pontos: N, NE, E, SE, S, SO, O, NO).
+```
+rumo = atan2(f.x, −f.z)            (graus, 0 = norte, sentido horário; f = direção da bicicleta)
+heading-up: o mapa e o anel rodam de −rumo  → a direção do ciclista fica sempre para cima
+north-up:   mapa e anel fixos (N em cima)   → roda a seta, de +rumo
+o rumo b aparece no ecrã no ângulo (b − rotação) a partir de cima: posição = c + r·(sin, −cos)
+```
+Verificado nos screenshots: em heading-up com rumo NE 27°, o N aparece 27° à esquerda do topo. Em north-up com rumo 347°, o eixo da seta mede ~346° (14° à esquerda da vertical).
+
+**Desempenho** (o terreno tem 2,1 M triângulos). Medido com `--bench`: janela de 1280×800 (framebuffer de 2560×1600, Retina), sem vsync, 400 frames por configuração, com o ciclista a 1000 m do início e a andar. Duas corridas deram as mesmas médias com ±0,05 ms:
+
+| configuração | ms por frame | FPS | triângulos no minimapa |
+|---|---|---|---|
+| sem HUD | 2,95 | 339 | — |
+| minimapa em todos os frames, terreno inteiro | 3,88 | 258 | 2 097 152 |
+| minimapa em todos os frames, só a região | 3,55 | 281 | 13 448 |
+| **minimapa a 20 Hz, só a região** (escolhido) | **3,06** | **327** | 13 448 |
+| minimapa a 20 Hz, terreno inteiro | 3,14 | 319 | 2 097 152 |
+
+- **Só a região** (`Terrain::renderRegion`): em vez de uma versão simplificada do terreno, desenham-se só as **células por baixo do minimapa**, com a resolução toda. No index buffer, as células de cada linha da grelha são contíguas (6 índices por célula, pela ordem do `load`), por isso basta um intervalo de índices por linha: `glMultiDrawElements` com cerca de 80 intervalos. São 13 448 triângulos em vez de 2,1 M, sem malha nova e sem perder detalhe.
+- O minimapa em todos os frames custa +0,6 ms mesmo com 13 mil triângulos. Isso são custos fixos: mudar de framebuffer, gerar os mipmaps de 512² e refazer a malha do `TrailMap` no CPU. A **20 Hz**, esses custos dividem-se por ~16 (a 327 FPS): o minimapa fica a custar **+0,1 ms (4%)**. A combinação 20 Hz + região é a escolhida (`--minimap-hz` muda a frequência).
+- **Tempo de GPU** (queries `GL_TIME_ELAPSED`, num anel de 4 lidas com atraso para não parar o CPU): a cena dá 1,8–2,1 ms, credível. Mas a passagem do minimapa dá ~0,13 ms **mesmo com 2,1 M triângulos**, o que não é credível. No macOS, o OpenGL corre por cima do Metal, e as GPUs Apple (*tile-based deferred*) adiam o trabalho para o fim do *render pass*, por isso o timer não o apanha bem. Por isso a medida principal é o tempo de frame (relógio do CPU, sem vsync); as colunas de GPU ficam no `--bench` só como indicação.
+
+---
+
 ## Checklist do enunciado
 
 Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).
@@ -914,6 +968,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| HUD: minimapa circular por FBO (render-to-texture) com bússola heading-up/north-up | `src/Minimap.{h,cpp}`, `src/Hud.{h,cpp}`, `Terrain::renderRegion`, `UI::imageCircle` | I, O, `--screenshot-hud`, `--bench` |
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |

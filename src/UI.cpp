@@ -156,6 +156,31 @@ float UI::text(FontId f, float size, float x, float y, const std::string& s, con
     return w;
 }
 
+// ------------------------------------------------------------------ HUD (Fase 7)
+void UI::poly(const glm::vec2* pts, int n, const glm::vec4& color) {
+    const glm::vec4 solid(0.0f, 0.0f, 0.0f, -1.0f);
+    for (int i = 1; i + 1 < n; ++i)
+        verts_.insert(verts_.end(), {Vertex{pts[0], glm::vec2(0.0f), color, solid},
+                                     Vertex{pts[i], glm::vec2(0.0f), color, solid},
+                                     Vertex{pts[i + 1], glm::vec2(0.0f), color, solid}});
+}
+
+void UI::imageCircle(GLuint tex, float cx, float cy, float r, glm::vec2 uvC, float uvR, float angle, float alpha) {
+    if (currentTex_ != tex) {
+        flush();
+        currentTex_ = tex;
+    }
+    // Canto (dx, dy) do ecra (y para baixo) -> UV: a textura tem v para cima,
+    // por isso dy troca de sinal; depois roda-se de 'angle'.
+    float c = std::cos(angle), s = std::sin(angle);
+    auto v = [&](float dx, float dy) {
+        glm::vec2 q(dx / r * uvR, -dy / r * uvR);  // em unidades de UV, v para cima
+        glm::vec2 rot(c * q.x - s * q.y, s * q.x + c * q.y);
+        return Vertex{glm::vec2(cx + dx, cy + dy), uvC + rot, glm::vec4(1, 1, 1, alpha), glm::vec4(dx, dy, r, -2.0f)};
+    };
+    quad(v(-r, -r), v(r, -r), v(r, r), v(-r, r));
+}
+
 // ------------------------------------------------------------------ botoes
 bool UI::hovering(float x, float y, float w, float h) const {
     return mouse_.x >= x && mouse_.x <= x + w && mouse_.y >= y && mouse_.y <= y + h;

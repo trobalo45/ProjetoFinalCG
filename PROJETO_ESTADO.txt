@@ -72,7 +72,8 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --speed <km/h>, --view first|third, --no-bike,
                        --no-livery, --size LxA, --screenshot-menu f.jpg,
                        --screenshot-transition f.jpg [--transition-at x],
-                       --screenshot-pause f.jpg,
+                       --screenshot-pause f.jpg, --screenshot-hud f.jpg,
+                       --no-hud, --north-up, --minimap-hz x, --bench,
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -108,7 +109,9 @@ BikeTrail/
   src/GameState.{h,cpp}   máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA
   src/Menus.{h,cpp}       ecrãs 2D (menu inicial; pausa)
   src/CameraTransition.{h,cpp}  transição menu → jogo (Bézier + slerp)
-  src/TrailMap.{h,cpp}    trilho "como num mapa" (pausa; base do minimapa)
+  src/TrailMap.{h,cpp}    trilho "como num mapa" (pausa e minimapa)
+  src/Minimap.{h,cpp}     minimapa: vista de cima num FBO (render-to-texture)
+  src/Hud.{h,cpp}         HUD (Fase 7): minimapa + bússola, ...
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -227,6 +230,11 @@ BikeTrail/
   média) e Continuar / Recomeçar trilho / Menu inicial / Sair; fundo = a
   cena vista de cima com câmara TopDown ORTOGRÁFICA + trilho como mapa
   (percorrido a azul, seta do ciclista) — base do minimapa do HUD.
+- HUD (Fase 7), só no estado JOGO (fade): minimapa circular = vista de
+  cima renderizada para um FBO 512² (norte para cima, 760 m) e mostrada
+  num círculo; heading-up feito nas UV a cada frame; atualizado a 20 Hz e
+  só com as células do terreno por baixo (renderRegion: 13 k triângulos
+  em vez de 2,1 M) → +0,1 ms por frame (medido com --bench).
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -258,6 +266,8 @@ G          escavar o terreno ao longo do trilho (extra)
 F          wireframe
 R          recarregar shaders
 H          ajuda na consola
+I          HUD on/off
+O          minimapa: rumo para cima / norte para cima
 Esc        menu de pausa / voltar ao jogo (já não sai da app: "Sair" na pausa)
 Enter      menu inicial: Iniciar trilho
 
@@ -415,3 +425,5 @@ Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 29 nov 2026  Fase 6: menu de pausa (Esc já não sai da app) com resumo do
              percurso e vista de cima ortográfica (CameraMode::TopDown) com o
              trilho como mapa (TrailMap); Recomeçar faz a transição de novo.
+29 nov 2026  Fase 7: minimapa circular por FBO com bússola (I, O),
+             renderRegion do terreno, modo --bench (FPS medidos).

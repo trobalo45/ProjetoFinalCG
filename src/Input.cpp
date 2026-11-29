@@ -40,6 +40,8 @@ const Binding kBindings[] = {
     {Action::Pause, {GLFW_KEY_SPACE, 0}, 0, "Espaço", "parar / continuar a simulação", "Trilho"},
     {Action::Restart, {GLFW_KEY_BACKSPACE, 0}, 0, "Backspace", "voltar ao início do trilho", "Trilho"},
     {Action::ToggleLoop, {GLFW_KEY_L, 0}, 0, "L", "loop: no fim volta ao início (senão para)", "Trilho"},
+    {Action::ToggleHud, {GLFW_KEY_I, 0}, 0, "I", "mostrar / esconder o HUD", "HUD"},
+    {Action::ToggleNorthUp, {GLFW_KEY_O, 0}, 0, "O", "minimapa: rumo para cima / norte para cima", "HUD"},
     {Action::Up, {GLFW_KEY_E, 0}, 0, "E", "livre: subir", "Câmara livre"},
     {Action::Down, {GLFW_KEY_Q, 0}, 0, "Q", "livre: descer", "Câmara livre"},
     {Action::Fast, {GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT}, 0, "Shift", "livre: mais rápido", "Câmara livre"},

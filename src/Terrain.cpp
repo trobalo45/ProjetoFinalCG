@@ -70,6 +70,28 @@ bool Terrain::load(const std::string& path, const TerrainConfig& cfg) {
     return true;
 }
 
+size_t Terrain::renderRegion(float x0, float z0, float x1, float z1) const {
+    if (vao == 0) return 0;
+    const float mpp = cfg_.metersPerPixel;
+    // Celulas (c, r) que tocam o retangulo (com clamp a grelha).
+    int c0 = std::clamp(int(std::floor((x0 - minX()) / mpp)), 0, w_ - 2);
+    int c1 = std::clamp(int(std::ceil((x1 - minX()) / mpp)), 0, w_ - 2);
+    int r0 = std::clamp(int(std::floor((z0 - minZ()) / mpp)), 0, h_ - 2);
+    int r1 = std::clamp(int(std::ceil((z1 - minZ()) / mpp)), 0, h_ - 2);
+    if (c1 < c0 || r1 < r0) return 0;
+    const int rows = r1 - r0 + 1;
+    const GLsizei count = GLsizei((c1 - c0 + 1) * 6);
+    // Celula (c, r) comeca no indice ((r * (w-1)) + c) * 6 (ordem do load()).
+    std::vector<GLsizei> counts(rows, count);
+    std::vector<const void*> offsets(rows);
+    for (int i = 0; i < rows; ++i)
+        offsets[i] = (const void*)(size_t(((r0 + i) * (w_ - 1) + c0) * 6) * sizeof(GLuint));
+    glBindVertexArray(vao);
+    glMultiDrawElements(GL_TRIANGLES, counts.data(), GL_UNSIGNED_INT, offsets.data(), rows);
+    glBindVertexArray(0);
+    return size_t(rows) * size_t(count) / 3;
+}
+
 void Terrain::buildVertexData(std::vector<GLfloat>& pos, std::vector<GLfloat>& nor) const {
     const size_t n = (size_t)w_ * h_;
     pos.clear();

@@ -68,6 +68,17 @@ public:
                 bool primary = false, float alpha = 1.0f);
     bool hovering(float x, float y, float w, float h) const;
 
+    // ---- Fase 7 (HUD) ----
+    // Poligono convexo solido (leque a partir do 1.o ponto), em pixeis.
+    void poly(const glm::vec2* pts, int n, const glm::vec4& color);
+    void circle(float cx, float cy, float r, const glm::vec4& color) { rect(cx - r, cy - r, 2 * r, 2 * r, r, color); }
+    // Textura (ex. o minimapa) num circulo de raio r centrado em (cx, cy). A
+    // imagem mostrada e o circulo de raio uvRadius a volta de uvCenter (UV da
+    // textura), rodado de 'angle' radianos (sentido anti-horario no ecra). As UV
+    // rodam-se nos 4 cantos do quad (a rotacao e afim: a GPU interpola-a bem).
+    void imageCircle(GLuint tex, float cx, float cy, float r, glm::vec2 uvCenter, float uvRadius, float angle,
+                     float alpha = 1.0f);
+
 private:
     struct Vertex {
         glm::vec2 pos;

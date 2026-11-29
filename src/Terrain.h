@@ -46,6 +46,14 @@ public:
 
     bool contains(float x, float z) const;
 
+    // Desenha so as celulas dentro do retangulo [x0,x1] x [z0,z1] (Fase 7:
+    // minimapa). No index buffer as celulas de cada LINHA da grelha sao
+    // contiguas (6 indices por celula), por isso basta um intervalo de indices
+    // por linha: glMultiDrawElements com (linhas) intervalos. Devolve o numero de
+    // triangulos desenhados. Resolucao total, sem malha nova.
+    size_t renderRegion(float x0, float z0, float x1, float z1) const;
+    size_t triangleCount() const { return size_t(w_ - 1) * size_t(h_ - 1) * 2; }
+
     // Alterar o relevo (ex. escavar o trilho): substitui as alturas, recalcula
     // as normais e reenvia posicoes+normais para a GPU (glBufferSubData; o
     // index buffer nao muda porque a topologia e a mesma).

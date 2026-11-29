@@ -21,9 +21,9 @@ glm::vec4 fade(glm::vec4 c, float a) { return glm::vec4(glm::vec3(c), c.a * a); 
 
 // Tecla num "keycap" (retangulo arredondado) + descricao a seguir.
 // A descricao encolhe ate caber na largura disponivel.
-void keyRow(UI& ui, float x, float y, float keyW, float avail, const char* key, const char* help, float a) {
+void keyRow(UI& ui, float x, float y, float keyW, float avail, const char* key, const char* help, float a,
+            float size = 16.0f) {
     const float s = ui.scale();
-    const float size = 16.0f;
     float lh = ui.lineHeight(FontId::Bold, size);
     float kw = std::max(ui.textWidth(FontId::Bold, size, key) + 16.0f * s, 34.0f * s);
     float kh = lh + 8.0f * s;
@@ -31,7 +31,7 @@ void keyRow(UI& ui, float x, float y, float keyW, float avail, const char* key, 
     ui.text(FontId::Bold, size, x + 0.5f * kw, y, key, fade(kText, a), Align::Center);
     float hs = size;
     float room = avail - keyW;
-    while (hs > 12.0f && ui.textWidth(FontId::Regular, hs, help) > room) hs -= 0.5f;
+    while (hs > 11.0f && ui.textWidth(FontId::Regular, hs, help) > room) hs -= 0.5f;
     ui.text(FontId::Regular, hs, x + keyW, y + 0.5f * (lh - ui.lineHeight(FontId::Regular, hs)), help,
             fade(kMuted, a));
 }
@@ -68,21 +68,22 @@ bool drawStart(UI& ui, float a) {
     // Controlos: lidos da tabela do Input (nunca ficam desatualizados).
     ui.text(FontId::Bold, 15, x, y, "CONTROLOS", fade(kAccent, a));
     y += ui.lineHeight(FontId::Bold, 15) + 14.0f * s;
-    const float row = 34.0f * s, keyW = 118.0f * s;
-    Input::KeyHelp keys[24];
-    const char* groups[] = {"Câmara", "Trilho"};
-    for (const char* g : groups) {
-        int n = Input::keysInGroup(g, keys, 24);
-        for (int i = 0; i < n; ++i, y += row) keyRow(ui, x, y, keyW, cw, keys[i].label, keys[i].help, a);
-    }
-    Input::KeyHelp esc = Input::keyHelp(Input::Action::Menu);
-    keyRow(ui, x, y, keyW, cw, esc.label, esc.help, a);
-    y += row;
-    keyRow(ui, x, y, keyW, cw, "Rato", "olhar à volta (volta ao centro sozinho)", a);
-
-    // Botao no fundo do painel (+ dica do Enter).
+    // A lista tem de caber entre aqui e o botao: a altura de cada linha (e o
+    // tamanho da letra) vem do espaco disponivel e do numero de teclas, por
+    // isso acrescentar teclas a tabela nunca faz a lista passar por baixo do botao.
     const float bh = 64.0f * s;
     float by = P.y + P.w - pad - bh - 30.0f * s;
+    Input::KeyHelp rows[40];
+    int n = 0;
+    const char* groups[] = {"Câmara", "Trilho", "HUD"};
+    for (const char* g : groups) n += Input::keysInGroup(g, rows + n, 40 - n);
+    rows[n++] = Input::keyHelp(Input::Action::Menu);
+    rows[n++] = Input::KeyHelp{"Rato", "olhar à volta (volta ao centro sozinho)"};
+    const float row = std::min(34.0f * s, (by - 16.0f * s - y) / float(n)), keyW = 118.0f * s;
+    const float size = std::clamp(16.0f * row / (34.0f * s), 11.0f, 16.0f);
+    for (int i = 0; i < n; ++i, y += row) keyRow(ui, x, y, keyW, cw, rows[i].label, rows[i].help, a, size);
+
+    // Botao no fundo do painel (+ dica do Enter).
     bool clicked = ui.button("start", x, by, cw, bh, "Iniciar trilho", true, a);
     ui.text(FontId::Regular, 15, x + 0.5f * cw, by + bh + 10.0f * s, "Enter ou clique para começar",
             fade(kMuted, a), Align::Center);

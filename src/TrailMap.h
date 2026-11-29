@@ -38,6 +38,9 @@ public:
     float lineWidthPx = 7.0f;
     float outlinePx = 3.0f;
     float arrowPx = 34.0f;
+    // false no minimapa: a seta e desenhada pelo HUD a cada frame (o FBO pode
+    // ser atualizado so a 20 Hz e a seta tem de rodar suave).
+    bool drawArrow = true;
 
 private:
     struct Vertex { glm::vec3 pos; glm::vec4 color; };

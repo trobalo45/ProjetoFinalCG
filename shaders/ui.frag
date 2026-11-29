@@ -1,5 +1,9 @@
 #version 410 core
-// UI 2D (Fase 6). Dois casos, escolhidos por vertice (vShape.w):
+// UI 2D (Fase 6; Fase 7: poligonos e imagem circular). Casos, por vertice (vShape.w):
+//  - poligono solido (w = -1): so a cor (setas, marcas da bussola, perfil);
+//  - imagem circular (w = -2): textura RGB (o minimapa, renderizado num FBO)
+//    recortada num circulo: d = |p| - raio (p = vShape.xy relativo ao centro,
+//    raio = vShape.z), alpha = 1 - smoothstep(-1, 1, d) (borda suave de 2 px);
 //  - texto (feather = 0): o atlas do stb_truetype tem a cobertura do glifo no
 //    canal R; alpha = cobertura * alpha da cor;
 //  - retangulo de cantos arredondados: distancia com sinal (SDF) a uma caixa
@@ -16,6 +20,17 @@ uniform sampler2D uAtlas;
 out vec4 FragColor;
 
 void main() {
+    if (vShape.w < -1.5) {
+        float d = length(vShape.xy) - vShape.z;
+        float a = 1.0 - smoothstep(-1.0, 1.0, d);
+        if (a <= 0.0) discard;
+        FragColor = vec4(texture(uAtlas, vUV).rgb, vColor.a * a);
+        return;
+    }
+    if (vShape.w < -0.5) {
+        FragColor = vColor;
+        return;
+    }
     if (vShape.w <= 0.0) {
         float cover = texture(uAtlas, vUV).r;
         FragColor = vec4(vColor.rgb, vColor.a * cover);

@@ -95,8 +95,10 @@ void TrailMap::draw(GLSLProgram& prog, const glm::mat4& viewProj, const Trail& t
         triangle(tip, back + side * (0.42f * L), c - f * (0.15f * L), col);
         triangle(tip, c - f * (0.15f * L), back - side * (0.42f * L), col);
     };
-    arrow((arrowPx + 2.0f * outlinePx) * mpp, kOutline);
-    arrow(arrowPx * mpp, glm::vec4(1.0f, 0.78f, 0.15f, 1.0f));  // amarelo: ve-se sobre o azul e o branco
+    if (drawArrow) {
+        arrow((arrowPx + 2.0f * outlinePx) * mpp, kOutline);
+        arrow(arrowPx * mpp, glm::vec4(1.0f, 0.78f, 0.15f, 1.0f));  // amarelo: ve-se sobre o azul e o branco
+    }
 
     if (!vao_) {
         glGenVertexArrays(1, &vao_);

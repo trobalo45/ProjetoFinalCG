@@ -6,6 +6,7 @@
  * FASE 4: extras do enunciado: skybox (K), camera bobbing (B), colisoes com os limites do trilho.
  * FASE 5: bicicleta 3D (N) com hierarquia de transformacoes; 1a / 3a pessoa (V).
  * FASE 6: maquina de estados MENU -> TRANSICAO -> JOGO <-> PAUSA (GameState), UI 2D.
+ * FASE 7: HUD (minimapa por FBO com bussola, painel de dados, perfil, fim do trilho).
  *
  * Sem opcoes abre o MENU inicial; --screenshot e --follow vao direto para o JOGO.
  *
@@ -17,6 +18,10 @@
  *   --screenshot-transition f.jpg  meio da transicao menu -> jogo
  *   --transition-at x          fracao da transicao no screenshot (por omissao 0.5)
  *   --screenshot-pause f.jpg   menu de pausa (ciclista a 40% do trilho, ou no --follow)
+ *   --screenshot-hud f.jpg     jogo com o HUD (ciclista a 40% do trilho, ou no --follow)
+ *   --no-hud / --north-up      HUD escondido (tecla I) / minimapa com o norte para cima (tecla O)
+ *   --minimap-hz x             atualizacoes do minimapa por segundo (0 = todos os frames)
+ *   --bench                    mede os FPS com e sem minimapa (sem vsync) e sai
  *   --size LxA                 tamanho da janela em pontos (por omissao 1280x800)
  *   --screenshot-top f.png     vista aerea com o trilho todo
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
@@ -39,7 +44,9 @@
 #include "Camera.h"
 #include "CameraTransition.h"
 #include "GameState.h"
+#include "Hud.h"
 #include "Menus.h"
+#include "Minimap.h"
 #include "Ride.h"
 #include "Input.h"
 #include "Shader.h"
@@ -90,7 +97,7 @@ const char* modeName(TrailMode m) {
     return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
-enum class Shot { None, Default, Top, Ground, Menu, Transition, Pause };
+enum class Shot { None, Default, Top, Ground, Menu, Transition, Pause, Hud };
 
 // Compila um programa novo. Em caso de erro devolve nullptr e mostra o log,
 // para que o R (recarregar) nao rebente a aplicacao por causa de um erro de sintaxe.
@@ -138,13 +145,15 @@ struct Fog {
 };
 
 // Uniforms comuns a terreno e fita (mesma luz e nevoeiro para combinarem).
-void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, const Fog& fog) {
+// view/proj/camPos explicitos: tambem se usa para o minimapa (outra camara).
+void setSceneUniforms(GLSLProgram& p, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& camPos,
+                      const Fog& fog) {
     glm::mat4 model(1.0f);
     p.setUniform("uModel", model);
-    p.setUniform("uView", cam.view());
+    p.setUniform("uView", view);
     p.setUniform("uProjection", proj);
     p.setUniform("uNormalMatrix", glm::mat3(glm::transpose(glm::inverse(model))));
-    p.setUniform("uCameraPos", cam.position());
+    p.setUniform("uCameraPos", camPos);
     p.setUniform("uSunDir", kSunDir);
     p.setUniform("uSunColor", glm::vec3(1.0f, 0.95f, 0.85f));
     p.setUniform("uAmbient", glm::vec3(0.28f, 0.32f, 0.38f));
@@ -160,6 +169,10 @@ void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, 
     p.setUniform("uEdgeFade", fog.edgeFade);
 }
 
+void setSceneUniforms(GLSLProgram& p, const Camera& cam, const glm::mat4& proj, const Fog& fog) {
+    setSceneUniforms(p, cam.view(), proj, cam.position(), fog);
+}
+
 void toggleCarve(Terrain& terrain, Trail& trail) {
     // Escavar: alturas modificadas -> normais e VBOs do terreno refeitos ->
     // o trilho volta a ser assente (fita incluida) no terreno novo.
@@ -169,6 +182,44 @@ void toggleCarve(Terrain& terrain, Trail& trail) {
     std::printf("Trilho %s.\n", terrain.isModified() ? "escavado" : "nao escavado (terreno original)");
     trail.printStats();
 }
+
+// Tempo de GPU de um bloco de comandos (--bench): queries GL_TIME_ELAPSED
+// (GL 3.3). O resultado so fica pronto uns frames depois; para nao parar o CPU
+// a espera, usa-se um anel de 4 queries e le-se a mais antiga quando estiver pronta.
+struct GpuTimer {
+    GLuint q[4] = {0, 0, 0, 0};
+    bool pending[4] = {false, false, false, false};
+    int idx = 0;
+    double totalMs = 0.0;
+    int samples = 0;
+    void init() { glGenQueries(4, q); }
+    void begin() {
+        poll();
+        if (pending[idx]) return;  // ainda nao foi lida: salta esta medicao
+        glBeginQuery(GL_TIME_ELAPSED, q[idx]);
+    }
+    void end() {
+        if (pending[idx]) return;
+        glEndQuery(GL_TIME_ELAPSED);
+        pending[idx] = true;
+        idx = (idx + 1) % 4;
+    }
+    void poll() {
+        for (int i = 0; i < 4; ++i) {
+            if (!pending[i]) continue;
+            GLint ready = 0;
+            glGetQueryObjectiv(q[i], GL_QUERY_RESULT_AVAILABLE, &ready);
+            if (!ready) continue;
+            GLuint64 ns = 0;
+            glGetQueryObjectui64v(q[i], GL_QUERY_RESULT, &ns);
+            totalMs += double(ns) * 1e-6;
+            ++samples;
+            pending[i] = false;
+        }
+    }
+    double avg() const { return samples ? totalMs / samples : 0.0; }
+    void reset() { totalMs = 0.0; samples = 0; }
+};
 
 void glfwErrorCallback(int code, const char* desc) { std::fprintf(stderr, "GLFW erro %d: %s\n", code, desc); }
 }  // namespace
@@ -186,6 +237,8 @@ int main(int argc, char** argv) {
     bool showBike = true, thirdPerson = false, noLivery = false;
     int winW = 1280, winH = 800;
     float transitionAt = 0.5f;  // --transition-at
+    bool showHud = true, northUp = false, bench = false;
+    float minimapHz = 20.0f;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         bool hasNext = i + 1 < argc;
@@ -195,6 +248,11 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-menu" && hasNext) { shot = Shot::Menu; shotPath = argv[++i]; }
         else if (a == "--screenshot-transition" && hasNext) { shot = Shot::Transition; shotPath = argv[++i]; }
         else if (a == "--screenshot-pause" && hasNext) { shot = Shot::Pause; shotPath = argv[++i]; }
+        else if (a == "--screenshot-hud" && hasNext) { shot = Shot::Hud; shotPath = argv[++i]; }
+        else if (a == "--no-hud") showHud = false;
+        else if (a == "--north-up") northUp = true;
+        else if (a == "--minimap-hz" && hasNext) minimapHz = std::stof(argv[++i]);
+        else if (a == "--bench") bench = true;
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
@@ -230,7 +288,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);  // vsync
+    glfwSwapInterval(bench ? 0 : 1);  // vsync (desligado no --bench, para medir)
 
     // glewExperimental e necessario em contextos core, senao o GLEW nao carrega
     // as funcoes "modernas". O glewInit gera um GL_INVALID_ENUM inofensivo que limpamos.
@@ -298,6 +356,11 @@ int main(int argc, char** argv) {
 
         UI ui;
         if (!ui.init()) return 1;
+        Minimap minimap;
+        const bool minimapOk = minimap.init(512);
+        minimap.rateHz = minimapHz;
+        TrailMap miniTrail;           // o trilho no minimapa (a seta e do HUD)
+        miniTrail.drawArrow = false;
 
         Skybox skybox;
         if (!skybox.load(kSkyboxBase, ".jpg")) showSky = false;
@@ -316,12 +379,23 @@ int main(int argc, char** argv) {
         float rideTime = 0.0f, odometer = 0.0f;
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
-        if (shot == Shot::None || followAt >= 0.0f) camera.setMode(trailView);
+        if (shot == Shot::None || shot == Shot::Hud || followAt >= 0.0f) camera.setMode(trailView);
 
         // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
         // --follow vao direto para o jogo, como ate a Fase 5.
+        if (bench && followAt < 0.0f) {  // medir num ponto fixo do trilho, a andar
+            ride.s = 1000.0f;
+            camera.setMode(trailView);
+        }
         const bool startInMenu =
-            (shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu || shot == Shot::Transition;
+            (!bench && shot == Shot::None && followAt < 0.0f) || shot == Shot::Menu || shot == Shot::Transition;
+        if (shot == Shot::Hud) {
+            if (followAt < 0.0f) ride.s = 0.4f * trail.length();
+            if (speedAt < 0.0f) ride.speed = ride.autoSpeedKmh / 3.6f;
+            ride.paused = false;
+            odometer = ride.s;
+            rideTime = ride.s / (ride.autoSpeedKmh / 3.6f);
+        }
         if (shot == Shot::Pause) {
             // Screenshot da pausa: como se tivesse andado do inicio ate aqui em
             // piloto automatico (o resumo usa esse tempo).
@@ -370,6 +444,50 @@ int main(int argc, char** argv) {
             camera.setPosition(eye);
             camera.lookAt(trail.pointAt(s0 + 30.0f) + glm::vec3(0, 0.5f, 0));
         }
+
+        // Texturas e uniforms do terreno (mascara do trilho, relva, terra):
+        // iguais para a camara principal e para o minimapa.
+        auto setTerrainUniforms = [&](GLSLProgram& tp) {
+            tp.setUniform("uTiling", grassTiling);
+            tp.setUniform("uDirtTiling", dirtTiling);
+            tp.setUniform("uShowMask", mode != TrailMode::Ribbon);
+            tp.setUniform("uMaskMaxDist", mask.maxDist());
+            tp.setUniform("uMaskHalfWidth", kMaskHalfWidth);
+            tp.setUniform("uMaskFeather", kMaskFeather);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, grassTex);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, dirtTex);
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, mask.texture());
+            tp.setUniform("uGrassTex", 0);
+            tp.setUniform("uDirtTex", 1);
+            tp.setUniform("uTrailMask", 2);
+        };
+        bool minimapFullTerrain = false;  // --bench: comparar com o terreno inteiro
+
+        // --bench: configuracoes medidas em sequencia (60 frames de aquecimento
+        // + 400 medidos cada), sem vsync. Tempo de frame no CPU (relogio) e
+        // tempo de GPU de cada passagem (queries).
+        struct BenchPhase { const char* name; bool hud; float hz; bool full; };
+        const BenchPhase phases[] = {
+            {"sem HUD", false, 20.0f, false},
+            {"minimapa todos os frames, terreno inteiro", true, 0.0f, true},
+            {"minimapa todos os frames, so a regiao", true, 0.0f, false},
+            {"minimapa a 20 Hz, so a regiao", true, 20.0f, false},
+            {"minimapa a 20 Hz, terreno inteiro", true, 20.0f, true},
+        };
+        const int nPhases = int(sizeof(phases) / sizeof(phases[0]));
+        int benchPhase = 0, benchFrame = 0;
+        double benchStart = 0.0;
+        size_t miniTris = 0;
+        GpuTimer gpuScene, gpuMini;
+        if (bench) {
+            gpuScene.init();
+            gpuMini.init();
+        }
+        struct BenchResult { double frameMs, sceneMs, miniMs; size_t tris; };
+        BenchResult results[8];
 
         bool wireframe = false;
         double lastTime = glfwGetTime(), fpsTimer = lastTime;
@@ -422,6 +540,34 @@ int main(int argc, char** argv) {
             float dt = float(now - lastTime);
             lastTime = now;
             gs.update(dt);
+            if (bench) {
+                const BenchPhase& ph = phases[benchPhase];
+                showHud = ph.hud;
+                minimap.rateHz = ph.hz;
+                minimapFullTerrain = ph.full;
+                ride.paused = false;
+                if (benchFrame == 60) {
+                    benchStart = now;
+                    gpuScene.reset();
+                    gpuMini.reset();
+                }
+                if (benchFrame == 460) {
+                    results[benchPhase] = {1000.0 * (now - benchStart) / 400.0, gpuScene.avg(), gpuMini.avg(), miniTris};
+                    benchFrame = 0;
+                    if (++benchPhase == nPhases) {
+                        std::printf("\n=== --bench (%dx%d, sem vsync, 400 frames por linha) ===\n",
+                                    Input::framebufferWidth(), Input::framebufferHeight());
+                        std::printf("%-44s %9s %7s %11s %13s %12s\n", "configuracao", "frame ms", "FPS",
+                                    "GPU cena ms", "GPU minimapa", "tri. minimapa");
+                        for (int i = 0; i < nPhases; ++i)
+                            std::printf("%-44s %9.2f %7.0f %11.2f %10.2f ms %12zu\n", phases[i].name,
+                                        results[i].frameMs, 1000.0 / results[i].frameMs, results[i].sceneMs,
+                                        results[i].miniMs, phases[i].hud ? results[i].tris : size_t(0));
+                        glfwSetWindowShouldClose(window, GLFW_TRUE);
+                    }
+                }
+                ++benchFrame;
+            }
             const bool playing = gs.is(AppState::Playing);
             // Cursor preso no jogo e na transicao, livre nos menus (screenshots: sempre livre).
             Input::setCursorCaptured(gs.cursorCaptured() && shot == Shot::None);
@@ -474,6 +620,14 @@ int main(int argc, char** argv) {
                 trailView = trailView == CameraMode::FollowTrail ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
                 camera.setMode(trailView);
                 std::printf("Camara: %s\n", Camera::modeName(camera.mode()));
+            }
+            if (Input::wasPressed(Action::ToggleHud) && playing) {
+                showHud = !showHud;
+                std::printf("HUD %s\n", showHud ? "visivel" : "escondido");
+            }
+            if (Input::wasPressed(Action::ToggleNorthUp) && playing) {
+                northUp = !northUp;
+                std::printf("Minimapa: %s para cima\n", northUp ? "norte" : "rumo");
             }
             if (Input::wasPressed(Action::ToggleLivery) && bike.hasLivery()) {
                 bike.useLivery = !bike.useLivery;
@@ -625,6 +779,33 @@ int main(int argc, char** argv) {
                 glfwSetWindowTitle(window, title);
             }
 
+            // ---- Minimapa (Fase 7): vista de cima -> FBO (render-to-texture) ----
+            // So no JOGO com o HUD visivel, e no maximo minimap.rateHz vezes por
+            // segundo (a imagem guardada continua a ser mostrada entre atualizacoes).
+            // Desenha-se so a regiao do terreno por baixo do minimapa (renderRegion).
+            const bool hudOn = showHud && gs.is(AppState::Playing) && minimapOk;
+            if (hudOn && minimap.due(now)) {
+                glm::vec3 rc = bike.loaded() ? bike.toWorld(glm::vec3(0.6f, 0.0f, 0.0f)) : trail.pointAt(ride.s);
+                if (bench) gpuMini.begin();
+                minimap.begin(rc, now);
+                const Fog noFog{0.0f, kSkyColor, false, glm::vec4(0.0f), 0.0f};
+                GLSLProgram& mp = *programs.terrain;
+                mp.use();
+                setSceneUniforms(mp, minimap.view(rc), minimap.projection(), rc + glm::vec3(0, 3000, 0), noFog);
+                setTerrainUniforms(mp);
+                const float h = 0.5f * minimap.sideMeters + 20.0f;
+                if (minimapFullTerrain) {
+                    terrain.render();
+                    miniTris = terrain.triangleCount();
+                } else {
+                    miniTris = terrain.renderRegion(rc.x - h, rc.z - h, rc.x + h, rc.z + h);
+                }
+                miniTrail.draw(*programs.map, minimap.viewProj(rc), trail, ride.s, rc,
+                               bike.loaded() ? bike.forward() : trail.tangentAt(ride.s), minimap.metersPerPixel());
+                minimap.end(Input::framebufferWidth(), Input::framebufferHeight());
+                if (bench) gpuMini.end();
+            }
+
             // ---- Render ----
             int fbW = Input::framebufferWidth(), fbH = Input::framebufferHeight();
             if (fbW == 0 || fbH == 0) continue;  // janela minimizada
@@ -644,25 +825,12 @@ int main(int argc, char** argv) {
             glActiveTexture(GL_TEXTURE0 + kSkyUnit);
             glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.texture());
 
+            if (bench) gpuScene.begin();
             // Terreno (com a mascara do trilho se o modo a incluir)
             GLSLProgram& tp = *programs.terrain;
             tp.use();
             setSceneUniforms(tp, camera, proj, fog);
-            tp.setUniform("uTiling", grassTiling);
-            tp.setUniform("uDirtTiling", dirtTiling);
-            tp.setUniform("uShowMask", mode != TrailMode::Ribbon);
-            tp.setUniform("uMaskMaxDist", mask.maxDist());
-            tp.setUniform("uMaskHalfWidth", kMaskHalfWidth);
-            tp.setUniform("uMaskFeather", kMaskFeather);
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, grassTex);
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_2D, dirtTex);
-            glActiveTexture(GL_TEXTURE2);
-            glBindTexture(GL_TEXTURE_2D, mask.texture());
-            tp.setUniform("uGrassTex", 0);
-            tp.setUniform("uDirtTex", 1);
-            tp.setUniform("uTrailMask", 2);
+            setTerrainUniforms(tp);
             terrain.render();
 
             // Fita: 5 cm acima do terreno + glPolygonOffset. O offset puxa a
@@ -714,6 +882,8 @@ int main(int argc, char** argv) {
                 glDepthFunc(GL_LESS);
             }
 
+            if (bench) gpuScene.end();
+
             // Debug por cima de tudo: sem depth test.
             if (showDebug) {
                 int ptW, ptH;  // tamanho atual da janela em pontos
@@ -759,6 +929,15 @@ int main(int argc, char** argv) {
                     camera.setMode(CameraMode::Showcase);
                 }
                 if (choice == Menus::PauseChoice::Quit) glfwSetWindowShouldClose(window, GLFW_TRUE);
+            } else if (hudOn) {
+                // HUD: entra com fade (0.5 s) sempre que se entra no JOGO.
+                float a = std::clamp(gs.timeInState() / 0.5f, 0.0f, 1.0f);
+                if (shot != Shot::None) a = 1.0f;
+                glm::vec3 rp = bike.loaded() ? bike.toWorld(glm::vec3(0.6f, 0.0f, 0.0f)) : trail.pointAt(ride.s);
+                glm::vec3 rd = bike.loaded() ? bike.forward() : trail.tangentAt(ride.s);
+                ui.begin(fbW, fbH, glm::vec2(-1), false, false);
+                Hud::drawMinimap(ui, minimap, rp, Hud::bearingDeg(rd), northUp, a);
+                ui.end();
             } else if (gs.is(AppState::Transition) && gs.timeInState() < kMenuFadeTime) {
                 // O menu de onde se veio desvanece nos primeiros 0.4 s (sem rato).
                 float a = 1.0f - gs.timeInState() / kMenuFadeTime;
