@@ -14,7 +14,7 @@ e acrescenta uma entrada no "HISTÓRICO DE ALTERAÇÕES" no fim.
 Detalhe técnico (fórmulas, explicações para o relatório): ver NOTAS.md.
 O enunciado está em docs/enunciado.pdf (só local: está no .gitignore).
 
-Última atualização: 28 nov 2026
+Última atualização: 29 nov 2026
 
 
 --------------------------------------------------------------------------
@@ -72,6 +72,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --speed <km/h>, --view first|third, --no-bike,
                        --no-livery, --size LxA, --screenshot-menu f.jpg,
                        --screenshot-transition f.jpg [--transition-at x],
+                       --screenshot-pause f.jpg,
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
@@ -107,6 +108,7 @@ BikeTrail/
   src/GameState.{h,cpp}   máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA
   src/Menus.{h,cpp}       ecrãs 2D (menu inicial; pausa)
   src/CameraTransition.{h,cpp}  transição menu → jogo (Bézier + slerp)
+  src/TrailMap.{h,cpp}    trilho "como num mapa" (pausa; base do minimapa)
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -119,7 +121,7 @@ BikeTrail/
                           (fita), debug.vert/.frag (pontos e curvas),
                           skybox.vert/.frag (céu, adaptados do Cookbook cap. 5),
                           bike.vert/.frag (bicicleta: Phong + Base_Color),
-                          ui.vert/.frag (texto e painéis 2D)
+                          ui.vert/.frag (texto e painéis 2D), map.vert/.frag
   assets/heightmaps/      heightmap provisório (gerado)
   assets/trails/          default.txt (pontos de controlo "x z" em metros)
   assets/textures/        relva Grass004 e terra batida Ground054
@@ -221,6 +223,10 @@ BikeTrail/
   Transição: o menu desvanece (0,4 s) e a câmara desliza 2,5 s (Bézier
   cúbica com ease-in-out, slerp de quaterniões, terreno verificado com
   heightAt) até à câmara de jogo; depois o ciclista arranca em 3 s.
+  Pausa (Esc): congela a simulação; resumo (distância, tempo, velocidade
+  média) e Continuar / Recomeçar trilho / Menu inicial / Sair; fundo = a
+  cena vista de cima com câmara TopDown ORTOGRÁFICA + trilho como mapa
+  (percorrido a azul, seta do ciclista) — base do minimapa do HUD.
 - Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
   convertido para PNG de 16 bits por um script Python; trilho real a
   partir de um GPX convertido para o formato de assets/trails/.
@@ -238,7 +244,7 @@ P          automático <-> manual
 W / S      (manual) acelerar / travar e marcha-atrás lenta
 + / -      velocidade do modo automático
 Rato       olhar à volta (na câmara do trilho volta ao centro sozinho)
-Espaço     pausa
+Espaço     parar / continuar a simulação (sem menu)
 Backspace  voltar ao início do trilho
 L          loop no fim do trilho
 A / D      (manual, câmara do trilho) desviar para a esquerda / direita
@@ -252,7 +258,8 @@ G          escavar o terreno ao longo do trilho (extra)
 F          wireframe
 R          recarregar shaders
 H          ajuda na consola
-Esc        sair
+Esc        menu de pausa / voltar ao jogo (já não sai da app: "Sair" na pausa)
+Enter      menu inicial: Iniciar trilho
 
 
 --------------------------------------------------------------------------
@@ -270,6 +277,8 @@ FEITO
       → SECÇÃO 4 DO ENUNCIADO COMPLETA
   [x] Enunciado lido; checklist do NOTAS.md conferida com o PDF
   [x] Fase 5 — bicicleta 3D (N), 1.ª / 3.ª pessoa (V)
+  [x] Fase 6 — contacto das rodas sem solavancos, livery UBI (U), texto
+      e UI (stb_truetype), menu inicial, transição, menu de pausa (Esc)
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -283,9 +292,15 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Fase 5 a andar: rodas/pedais/guiador a mexer, V e Tab (voltar à
       vista certa), N, órbita do rato na 3.ª pessoa, FPS com a bicicleta,
       enjoo da inclinação da vista (leanFollow = 50%)
+  [ ] Fase 6: clicar nos botões (hover/pressionado, arrastar para fora
+      cancela), Enter no menu, Esc no jogo/pausa, Continuar (câmara igual
+      à de antes, também na livre), Recomeçar (voo de cima), Menu inicial,
+      Sair; redimensionar a janela com o menu e a pausa abertos; cursor
+      livre nos menus e preso no jogo; arranque suave de 3 s; U (livery)
 
 PRÓXIMO
-  [ ] Fase 6 — HUD (ver plano)
+  [ ] Fase 7 — HUD (ver plano): reutiliza a UI (Fase 6) e a câmara TopDown
+      + TrailMap da pausa para o minimapa
 
 
 --------------------------------------------------------------------------
@@ -295,12 +310,13 @@ Fase 4  Extras do enunciado: skybox, bobbing, colisões.
 Fase 5  FEITA: bicicleta 3D (ver secção 4). Falta (opcional): ciclista,
         sombra da bicicleta (shadow mapping), normal mapping (tangentes
         já geradas).
-Fase 6  HUD: minimapa circular (2.º viewport + projeção ortográfica vista
+Fase 6  FEITA: menu inicial, transição, pausa, UI com texto, livery.
+Fase 7  HUD: minimapa circular (2.º viewport + projeção ortográfica vista
         de cima, trilho percorrido noutra cor, seta do ciclista) com
         bússola à volta (heading-up / north-up); painel com velocidade,
         altitude, declive, distância, tempo, D+/D-; perfil de elevação.
-        Texto com stb_truetype ou atlas de fonte em bitmap.
-Fase 7  Dados reais: DGT (GeoTIFF → PNG 16 bits) + GPX → pontos.
+        Texto: já existe (Font/UI, stb_truetype, Fase 6).
+Fase 8  Dados reais: DGT (GeoTIFF → PNG 16 bits) + GPX → pontos.
 Depois  Outros extras, conforme o tempo:
           texturas por altitude/declive (Cookbook cap. 5 multitex)
           velocidade dependente do declive
@@ -312,7 +328,7 @@ Depois  Outros extras, conforme o tempo:
           compute shader (cap. 11) — só se for obrigatório, e não corre no Mac
 Fim     README, PDF explicativo para a defesa, entrega (zip/GitHub).
 
-Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
+Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 
 
 --------------------------------------------------------------------------
@@ -396,3 +412,6 @@ Datas: hoje 28 nov 2026; prazo provável 17 dez 2026 (a confirmar).
              em UTF-8; screenshots ignoram o teclado; opção --size.
 28 nov 2026  Fase 6: transição menu → jogo (CameraTransition: Bézier +
              slerp, ease-in-out, verificação do terreno; arranque suave).
+29 nov 2026  Fase 6: menu de pausa (Esc já não sai da app) com resumo do
+             percurso e vista de cima ortográfica (CameraMode::TopDown) com o
+             trilho como mapa (TrailMap); Recomeçar faz a transição de novo.

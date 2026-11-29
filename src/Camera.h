@@ -16,7 +16,9 @@
  *                 visivel (Fase 5), os olhos ficam por cima do guiador e a
  *                 vista inclina com uma fracao da inclinacao da bicicleta.
  *   ThirdPerson - 3a pessoa (Fase 5): atras e acima da bicicleta, suavizada.
- *   TopDown     - previsto; ainda nao implementado.
+ *   TopDown     - vista de cima, na vertical, com projecao ORTOGRAFICA (Fase 6:
+ *                 fundo do menu de pausa; base do minimapa). E a mesma cena
+ *                 com outra matriz view (de cima, norte para cima) e projection.
  *   Showcase    - apresentacao da bicicleta no menu inicial (Fase 6): de lado
  *                 e ligeiramente a frente, a balancar devagar, com o
  *                 enquadramento desviado (lens shift) para a direita.
@@ -88,6 +90,15 @@ public:
     float showcaseSwing = 14.0f;     // graus de balanco
     float showcasePeriod = 40.0f;    // s por balanco completo
     float showcaseSide = 1.0f;       // +1 = lado direito (transmissao), -1 = esquerdo
+
+    // ---- Modo TopDown (pausa, Fase 6) ----
+    // Centrado em 'center', a ver halfHeight metros para cima e para baixo do
+    // centro (a largura vem do aspect). A camara fica na altura em que uma
+    // perspetiva de topDownFov graus veria a mesma area ao nivel do chao: assim
+    // a transicao "Recomecar" (que interpola uma perspetiva) parte da mesma imagem.
+    void topDown(const glm::vec3& center, float halfHeight);
+    float orthoHalfHeight() const { return orthoHalf_; }
+    float topDownFov = 30.0f;
 
     // ---- Pose (transicao, Fase 6) ----
     // pose(): posicao + orientacao (quaterniao camara -> mundo) + fov + lens shift.
@@ -163,6 +174,8 @@ private:
     float currentFov_ = 60.0f;
     glm::vec3 chasePos_{0.0f};
     bool chaseInit_ = false;
+    float orthoHalf_ = 1000.0f;      // TopDown: meia altura da janela ortografica (m)
+    float orthoNear_ = 1.0f, orthoFar_ = 10000.0f;
     bool poseOverride_ = false;      // setPose: usar overrideUp_ na view
     glm::vec3 overrideUp_{0, 1, 0};
 };

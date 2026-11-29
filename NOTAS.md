@@ -804,6 +804,34 @@ q(u) = slerp(q0, q3, u) = q0 (q0⁻¹ q3)^u = [sin((1−u)θ) q0 + sin(uθ) q3] 
 
 Sequência (0 %, 25 %, 50 %, 75 %, 100 %): `docs/fase6_transicao_sequencia.jpg`; meio: `docs/fase6_transicao.jpg` (`--screenshot-transition f.jpg [--transition-at x]`).
 
+### Menu de pausa (Esc) e vista de cima (`CameraMode::TopDown`, `src/TrailMap.{h,cpp}`)
+- **O Esc deixa de sair da app**: no JOGO abre a PAUSA e congela a simulação (o `Ride` só anda no estado JOGO); na PAUSA, o Esc volta ao jogo. Sai-se com o botão "Sair". O Espaço continua a ser o "parar" rápido dentro do jogo, sem menu.
+- **Painel** (à esquerda, centrado na vertical): o **resumo** e os botões **Continuar** (principal; também Esc), **Recomeçar trilho**, **Menu inicial** e **Sair**.
+  - O resumo mostra a distância (posição no trilho / comprimento, em km, com vírgula decimal), a percentagem e uma barra de progresso no mesmo azul do trilho percorrido no mapa, o tempo a andar (mm:ss), a velocidade média e a altitude.
+  - **Tempo** e **odómetro** só contam no JOGO, com o ciclista a andar (sem Espaço nem fim do trilho). A velocidade média é odómetro / tempo; o odómetro conta as voltas (L) e a marcha-atrás. Zeram com Backspace, "Recomeçar" e "Menu inicial".
+- **Continuar**: ao abrir a pausa guarda-se uma **cópia da câmara de jogo** (`savedCamera = camera`), e ao continuar ela é reposta. A câmara volta exatamente ao que era, com a suavização, a 3.ª pessoa e mesmo a câmara livre, sem saltos.
+- **Recomeçar trilho**: o ciclista volta ao início e faz-se de novo a **transição** (Bézier + slerp), agora a partir da vista de cima. Testado, forçando o caminho num build temporário: um voo de 11,0 km, com uma folga mínima ao terreno de 179 m e 0 ajustes, até à 1.ª pessoa no início. O painel desvanece em 0,4 s com os valores que tinha. O nevoeiro (desligado na vista de cima) volta aos poucos com o mesmo `u` da câmara: sem isso, a 12 km de altura a imagem ficava de repente branca.
+- **Menu inicial**: volta ao MENU, com a bicicleta parada no início e a câmara de apresentação.
+
+**Fundo da pausa: a mesma cena com outra view/projection.** A câmara `TopDown` (já prevista no `enum` desde a Fase 3) olha **na vertical** para o ciclista, com projeção **ortográfica**:
+```
+view = lookAt(c + (0, H, 0), c, up = (0, 0, −1))      norte (−Z) para cima, este (+X) à direita
+proj = ortho(−h·aspect, h·aspect, −h, h, 1, H + 3000)  (h = meia altura da janela, em metros)
+proj' = T(Δ, 0, 0) · proj                              (lens shift: centrado na zona livre do ecrã)
+```
+- Não há nada "de mapa" no terreno: é o mesmo `terrain.render()`, com os mesmos shaders, a skybox e a bicicleta. Só mudam as duas matrizes (e o nevoeiro, que fica desligado para se ver tudo). No `lookAt` o "cima" não pode ser o Y do mundo, porque é paralelo ao olhar e o produto externo daria zero; por isso usa-se o norte.
+- **Ortográfica e não perspetiva**: x e y no ecrã são proporcionais a x e z no mundo, sem encolher com a distância, por isso as distâncias leem-se à mesma escala em todo o mapa. Os declives aparecem só pelo sombreado de Phong (o sol de sudoeste realça o relevo).
+- **Centrada no ciclista, com o trilho todo visível**: a meia altura `h` é a menor que cumpre `|dz| ≤ 0,9·h` e `|dx| ≤ 0,9·w·h·aspect` para todas as amostras do trilho, onde `w` é a meia largura (em NDC) da zona à direita do painel e `(dx, dz)` o afastamento ao ciclista. O lens shift põe o ciclista no centro dessa zona (o mesmo cálculo do menu inicial).
+- **Altura H** = `h / tan(15°)`: a altura a que uma **perspetiva** de 30° veria a mesma área ao nível do chão. A projeção é ortográfica, mas a `pose()` da câmara é a dessa perspetiva equivalente. Assim, a transição "Recomeçar" (que interpola perspetivas) começa praticamente na mesma imagem.
+- **Esta é a base do minimapa do HUD**: o minimapa vai ser esta mesma câmara num segundo viewport pequeno.
+
+**`TrailMap` — o trilho "como num mapa"**, desenhado no mundo por cima do terreno (sem depth test, com blending):
+- O trilho é uma linha grossa (faixa de triângulos no plano XZ, com a perpendicular média nos cantos para não abrir buracos nas curvas). A parte **percorrida** é azul e a que **falta** é branca, com um **contorno** escuro para contrastar com a relva. Há um disco verde no início, um vermelho no fim e uma **seta** amarela na posição e direção do ciclista (a direção é a da bicicleta).
+- **Larguras em píxeis**: a espessura é dada em píxeis (linha de 7 px, contorno de 3 px, seta de 34 px) e convertida para metros com a escala da ortográfica, `m/px = 2h / altura do framebuffer`. A linha tem sempre a mesma espessura no ecrã, seja qual for o zoom, e por isso a malha é refeita sempre que se desenha (cerca de 2 mil triângulos, com 1 ponto por píxel do trilho). As linhas `GL_LINES` do core profile do Mac só têm 1 px; por isso usam-se triângulos.
+- A fronteira entre percorrido e por percorrer usa a **fração** do comprimento. O trilho assente mede-se em s 3D e o ciclista em s da spline, e as duas diferem cerca de 0,2%.
+
+- `docs/fase6_pausa.jpg` (`--screenshot-pause f.jpg`): o ciclista a 40% do trilho. O resumo deste screenshot supõe que andou desde o início em piloto automático (20 km/h), porque num screenshot não há tempo real a contar.
+
 ---
 
 ## Checklist do enunciado
@@ -886,6 +914,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Bicicleta 3D (CC BY, Saushkin) com hierarquia de transformações, rodas, pedais, guiador e inclinação animados | `src/Bike.{h,cpp}`, `src/ObjMesh.{h,cpp}` (Cookbook), `shaders/bike.*`, `tools/prepare_bike.py` | N, `--no-bike` |
 | Câmara em 3.ª pessoa | `Camera::followBike` | V, `--view third` |
 | Máquina de estados MENU → TRANSIÇÃO → JOGO ⇄ PAUSA | `src/GameState.{h,cpp}` | `make run` |
+| Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
 | Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |

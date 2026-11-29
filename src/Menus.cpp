@@ -4,6 +4,8 @@
 #include "UI.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace {
@@ -85,6 +87,76 @@ bool drawStart(UI& ui, float a) {
     ui.text(FontId::Regular, 15, x + 0.5f * cw, by + bh + 10.0f * s, "Enter ou clique para começar",
             fade(kMuted, a), Align::Center);
     return clicked;
+}
+
+// Numero com virgula decimal (portugues): "%.2f" -> "1,23".
+static std::string num(const char* fmt, float v) {
+    char b[32];
+    std::snprintf(b, sizeof(b), fmt, v);
+    std::string s = b;
+    for (char& c : s)
+        if (c == '.') c = ',';
+    return s;
+}
+
+glm::vec4 pausePanel(float fbW, float fbH) {
+    float s = std::clamp(fbH / 900.0f, 0.5f, 4.0f);
+    float m = 36.0f * s;
+    float w = std::min(std::clamp(0.30f * fbW, 420.0f * s, 520.0f * s), fbW - 2.0f * m);
+    float h = std::min(640.0f * s, fbH - 2.0f * m);
+    return glm::vec4(m, 0.5f * (fbH - h), w, h);
+}
+
+PauseChoice drawPause(UI& ui, const RideSummary& r, float a) {
+    const float s = ui.scale();
+    glm::vec4 P = pausePanel(ui.width(), ui.height());
+    const float pad = 36.0f * s;
+    float x = P.x + pad, y = P.y + pad, cw = P.z - 2.0f * pad;
+    ui.rect(P.x, P.y + 10.0f * s, P.z, P.w, 26.0f * s, glm::vec4(0, 0, 0, 0.35f * a), 40.0f * s);
+    ui.rect(P.x, P.y, P.z, P.w, 26.0f * s, fade(kPanel, a));
+
+    ui.text(FontId::Title, 48, x - 3.0f * s, y, "Pausa", fade(kText, a));
+    y += ui.lineHeight(FontId::Title, 48) + 18.0f * s;
+
+    // Resumo do percurso: rotulo a esquerda, valor a direita.
+    int mins = int(r.time) / 60, secs = int(r.time) % 60;
+    char tbuf[16];
+    std::snprintf(tbuf, sizeof(tbuf), "%02d:%02d", mins, secs);
+    float avg = r.time > 1.0f ? r.odometer / r.time * 3.6f : 0.0f;
+    float pct = r.total > 0.0f ? 100.0f * r.distance / r.total : 0.0f;
+    struct Row { const char* label; std::string value; } rows[] = {
+        {"Distância", num("%.2f", r.distance / 1000.0f) + " / " + num("%.2f", r.total / 1000.0f) + " km"},
+        {"Percurso", num("%.0f", pct) + " %"},
+        {"Tempo", tbuf},
+        {"Velocidade média", num("%.1f", avg) + " km/h"},
+        {"Altitude", num("%.0f", r.altitude) + " m"},
+    };
+    for (const Row& row : rows) {
+        ui.text(FontId::Regular, 18, x, y, row.label, fade(kMuted, a));
+        ui.text(FontId::Bold, 18, x + cw, y, row.value, fade(kText, a), Align::Right);
+        y += 34.0f * s;
+    }
+    // Barra de progresso (mesmo azul do trilho percorrido no mapa).
+    y += 6.0f * s;
+    float bh = 8.0f * s;
+    ui.rect(x, y, cw, bh, 0.5f * bh, glm::vec4(1, 1, 1, 0.12f * a));
+    ui.rect(x, y, std::max(cw * std::clamp(pct / 100.0f, 0.0f, 1.0f), bh), bh, 0.5f * bh,
+            glm::vec4(0.20f, 0.56f, 1.0f, a));
+    y += bh + 26.0f * s;
+
+    // Botoes (de cima para baixo); o principal e "Continuar".
+    const float bhh = 56.0f * s, gap = 14.0f * s;
+    PauseChoice c = PauseChoice::None;
+    if (ui.button("p_continue", x, y, cw, bhh, "Continuar", true, a)) c = PauseChoice::Continue;
+    y += bhh + gap;
+    if (ui.button("p_restart", x, y, cw, bhh, "Recomeçar trilho", false, a)) c = PauseChoice::Restart;
+    y += bhh + gap;
+    if (ui.button("p_menu", x, y, cw, bhh, "Menu inicial", false, a)) c = PauseChoice::MainMenu;
+    y += bhh + gap;
+    if (ui.button("p_quit", x, y, cw, bhh, "Sair", false, a)) c = PauseChoice::Quit;
+    y += bhh + 14.0f * s;
+    ui.text(FontId::Regular, 15, x + 0.5f * cw, y, "Esc para continuar", fade(kMuted, a), Align::Center);
+    return c;
 }
 
 }  // namespace Menus

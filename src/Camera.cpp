@@ -223,6 +223,25 @@ void Camera::showcase(const Bike& bike, const Terrain& terrain, float time) {
     lookAt(center);
 }
 
+// ------------------------------------------------------------------ TopDown
+void Camera::topDown(const glm::vec3& center, float halfHeight) {
+    orthoHalf_ = std::max(halfHeight, 1.0f);
+    float h = orthoHalf_ / std::tan(glm::radians(0.5f * topDownFov));
+    pos_ = center + glm::vec3(0.0f, h, 0.0f);
+    front_ = glm::vec3(0, -1, 0);
+    // Olhar na vertical: o "cima" do ecra e o norte (-Z); o lookAt nao pode
+    // usar o Y do mundo (paralelo ao olhar). Fica: direita = +X (este).
+    overrideUp_ = glm::vec3(0, 0, -1);
+    poseOverride_ = true;
+    right_ = glm::vec3(1, 0, 0);
+    pitch_ = -89.9f;
+    yaw_ = -90.0f;
+    roll_ = 0.0f;
+    currentFov_ = topDownFov;  // so para pose()/transicao: a projecao e ortografica
+    orthoNear_ = 1.0f;
+    orthoFar_ = h + 3000.0f;   // chega ao fundo dos vales (o terreno tem < 1 km de desnivel)
+}
+
 // ------------------------------------------------------------------ pose
 // Base da camara no mundo, igual a que o glm::lookAt constroi:
 //   f = front, s = normalize(f x up'), u = s x f
@@ -290,6 +309,10 @@ glm::mat4 Camera::view() const {
 glm::mat4 Camera::projection(float aspect) const {
     float fov = mode_ == CameraMode::Free ? fovDeg : currentFov_;
     glm::mat4 p = glm::perspective(glm::radians(fov), aspect, nearPlane, farPlane);
+    // Ortografica: x, y no ecra proporcionais a x, z no mundo (sem perspetiva):
+    // e um mapa, as distancias leem-se a mesma escala em todo o lado.
+    if (mode_ == CameraMode::TopDown)
+        p = glm::ortho(-orthoHalf_ * aspect, orthoHalf_ * aspect, -orthoHalf_, orthoHalf_, orthoNear_, orthoFar_);
     if (lensShift != 0.0f) p = glm::translate(glm::mat4(1.0f), glm::vec3(lensShift, 0.0f, 0.0f)) * p;
     return p;
 }

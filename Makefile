@@ -71,6 +71,7 @@ screenshots: $(TARGET)
 	./$(TARGET) --follow 3720 --speed 30 --view third --screenshot docs/fase5_terceira_pessoa_curva.jpg
 	./$(TARGET) --screenshot-menu docs/fase6_menu.jpg
 	./$(TARGET) --screenshot-transition docs/fase6_transicao.jpg
+	./$(TARGET) --screenshot-pause docs/fase6_pausa.jpg
 
 clean:
 	rm -rf build $(TARGET)
