@@ -55,8 +55,8 @@ void Stats::update(float dt, const Ride& ride, const Trail& trail, bool moving) 
         return;
     }
     if (!moving) return;
-    time += dt;
-    odometer += std::fabs(ride.speed) * dt;
+    time += double(dt);
+    odometer += std::fabs(double(ride.speed)) * double(dt);
     maxSpeed = std::max(maxSpeed, std::fabs(ride.speed));
     // Saltos de s (Backspace, loop: do fim para o inicio) nao contam como subida.
     if (std::fabs(ride.s - lastS) < 5.0f) {

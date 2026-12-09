@@ -361,7 +361,7 @@ int main(int argc, char** argv) {
         if (!ui.init()) return 1;
         Minimap minimap;
         const bool minimapOk = minimap.init(512);
-        minimap.rateHz = minimapHz;
+        minimap.rateHz = shot != Shot::None ? 0.0f : minimapHz;  // screenshots: sem depender do relogio
         TrailMap miniTrail;           // o trilho no minimapa (a seta e do HUD)
         miniTrail.drawArrow = false;
 
@@ -572,6 +572,9 @@ int main(int argc, char** argv) {
             double now = glfwGetTime();
             float dt = float(now - lastTime);
             lastTime = now;
+            // Screenshots deterministas: dt fixo (com o dt real, o screenshot do
+            // HUD, em que o ciclista anda, dependia da velocidade da maquina).
+            if (shot != Shot::None) dt = 1.0f / 60.0f;
             gs.update(dt);
             if (bench) {
                 const BenchPhase& ph = phases[benchPhase];

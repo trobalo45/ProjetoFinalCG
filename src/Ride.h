@@ -35,6 +35,12 @@ public:
     void startRamp(float seconds);
 
     float s = 0.0f;        // distancia ao longo do trilho (m de arco da spline)
+    // Acumulador em DOUBLE de s (Fase 8). Um float a 7 km tem passos de ~0.5 mm
+    // e cada s += v*dt (3.9 cm a 144 FPS) era arredondado: o erro somava ~0.2%.
+    // Integra-se em double e s (float, o que a spline e o terreno recebem) e so
+    // a conversao. Quem escreve s diretamente (Backspace, --follow, ...) e
+    // detetado no update (s != float(sExact)) e o acumulador acompanha.
+    double sExact = 0.0;
     float speed = 0.0f;    // m/s (negativa = marcha-atras); em Auto e a velocidade efetiva
     Drive drive = Drive::Auto;
     bool paused = false;

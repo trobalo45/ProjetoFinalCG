@@ -14,7 +14,7 @@ e acrescenta uma entrada no "HISTÓRICO DE ALTERAÇÕES" no fim.
 Detalhe técnico (fórmulas, explicações para o relatório): ver NOTAS.md.
 O enunciado está em docs/enunciado.pdf (só local: está no .gitignore).
 
-Última atualização: 29 nov 2026
+Última atualização: 09 dez 2026
 
 
 --------------------------------------------------------------------------
@@ -353,7 +353,7 @@ Depois  Outros extras, conforme o tempo:
           compute shader (cap. 11) — só se for obrigatório, e não corre no Mac
 Fim     README, PDF explicativo para a defesa, entrega (zip/GitHub).
 
-Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
+Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 
 
 --------------------------------------------------------------------------
@@ -447,3 +447,7 @@ Datas: hoje 29 nov 2026; prazo provável 17 dez 2026 (a confirmar).
 29 nov 2026  Fase 7: perfil de elevação do HUD.
 29 nov 2026  Fase 7: fim do trilho (estado FIM, painel de resultados com
              Recomeçar / Menu inicial); Fase 7 concluída.
+09 dez 2026  Fase 8, preparação: acumuladores da distância (Ride::sExact) e
+             do tempo/odómetro em double (desvio de 0,17% a 144 FPS → 0,001%);
+             screenshots deterministas (dt fixo); .gitignore com as folhas
+             da DGT (assets/real/mdt, mds) e *.gpx.

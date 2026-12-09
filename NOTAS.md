@@ -940,6 +940,15 @@ A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **de
 
 ---
 
+## Fase 8: terreno e trilho reais (DGT + GPX)
+
+### 0. Preparação: precisão dos acumuladores e screenshots deterministas
+- **Acumuladores em `double`**: `Ride::sExact` (distância ao longo do trilho) e `Hud::Stats::time`/`odometer`. A spline, o terreno e o resto continuam a receber `float` (`Ride::s = float(sExact)`); só a **soma** é feita em double. Em float, a 7 km cada passo é arredondado a ~0,5 mm, e somar `dt = 1/144 s` a ~1300 s perde ~1,2·10⁻⁴ por soma. O erro somava 0,17% a 144 FPS (Fase 7). Quem escreve `s` diretamente (Backspace, `--follow`, screenshots) é detetado no `update` (`s ≠ float(sExact)`) e o acumulador sincroniza-se. Por isso não foi preciso mudar as interfaces.
+- Medido no trilho todo a 20 km/h. Tempo vs L/v: **−0,003% / −0,002% / −0,001%** a 30 / 60 / 144 FPS (era −0,01% / −0,02% / **+0,17%**). O resto é o último frame, que acaba no fim do trilho.
+- **Screenshots deterministas**: em modo screenshot, `dt` passa a ser fixo (1/60 s) e o minimapa é atualizado em todos os frames. Antes, o screenshot do HUD (o único em que o ciclista anda) dependia da velocidade da máquina: duas execuções davam ~1 M píxeis diferentes, e agora dão 0. Os outros screenshots não mudaram: as fases 4, 6 e 7 (fim) saem iguais píxel a píxel, e a 1.ª pessoa da Fase 5 é igual antes e depois desta mudança. O `docs/fase5_primeira_pessoa.jpg` é de antes do novo contacto das rodas da Fase 6.
+
+---
+
 ## Checklist do enunciado
 
 Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).

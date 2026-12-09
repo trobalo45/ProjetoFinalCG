@@ -42,3 +42,9 @@ docs/enunciado.pdf
 
 # --- Ficheiros intermedios da livery (tools/livery_bike, passos 1-2) ---
 *.npz
+
+# --- Dados reais (Fase 8): so os resultados convertidos vao para o git ---
+# Folhas da DGT (MDT/MDS em GeoTIFF) e o GPX original (trilho de outro autor).
+assets/real/mdt/
+assets/real/mds/
+*.gpx

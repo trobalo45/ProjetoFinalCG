@@ -29,8 +29,10 @@ namespace Hud {
 // Estatisticas do percurso, acumuladas enquanto se anda (estado JOGO):
 // usadas pelo painel de dados, pelo resumo da pausa e pelo fim do trilho.
 struct Stats {
-    float time = 0.0f;       // s a andar
-    float odometer = 0.0f;   // m percorridos (|v| dt: conta voltas e marcha-atras)
+    // Acumuladores em double (Fase 8): somar dt = 1/144 s a ~1300 s em float
+    // perdia ~0.2% (ulp de 1.2e-4 a cada soma).
+    double time = 0.0;       // s a andar
+    double odometer = 0.0;   // m percorridos (|v| dt: conta voltas e marcha-atras)
     float gain = 0.0f;       // D+ (m)
     float loss = 0.0f;       // D- (m)
     float maxSpeed = 0.0f;   // m/s

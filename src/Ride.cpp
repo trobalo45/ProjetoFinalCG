@@ -5,6 +5,7 @@
 
 void Ride::update(float dt, bool throttle, bool brake, float steer, float L, float halfWidth) {
     collided = false;
+    if (float(sExact) != s) sExact = s;  // s foi escrito de fora: sincronizar
     if (paused || L <= 0.0f) return;
 
     if (drive == Drive::Auto) {
@@ -63,24 +64,25 @@ void Ride::update(float dt, bool throttle, bool brake, float steer, float L, flo
         }
     }
 
-    s += speed * dt;
+    sExact += double(speed) * double(dt);
     // |v| dt: tambem roda em marcha-atras (fase nunca recua -> sem saltos).
     cadencePhase = std::fmod(cadencePhase + 6.28318531f * std::fabs(speed) * dt / strideLength, 2.0f * 6.28318531f);  // [0, 4pi)
 
-    if (s >= L) {
+    if (sExact >= L) {
         if (loop) {
-            s = std::fmod(s, L);  // volta ao inicio, mantendo o "excesso"
+            sExact = std::fmod(sExact, double(L));  // volta ao inicio, mantendo o "excesso"
         } else {
-            s = L;
+            sExact = L;
             finished = true;
             speed = 0.0f;
         }
-    } else if (s < 0.0f) {  // marcha-atras ate ao inicio: para
-        s = 0.0f;
+    } else if (sExact < 0.0) {  // marcha-atras ate ao inicio: para
+        sExact = 0.0;
         speed = 0.0f;
     } else {
         finished = false;  // ex.: depois de chegar ao fim, marcha-atras em manual
     }
+    s = float(sExact);
 }
 
 void Ride::restart() {
