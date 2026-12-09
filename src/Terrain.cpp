@@ -5,6 +5,42 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
+// JSON "plano" (so os pares "chave": numero do nivel de topo que interessam).
+// Nao e um leitor de JSON completo: o ficheiro e gerado pelo nosso script.
+static bool jsonNumber(const std::string& text, const char* key, double& out) {
+    std::string k = std::string("\"") + key + "\"";
+    size_t p = text.find(k);
+    if (p == std::string::npos) return false;
+    p = text.find(':', p + k.size());
+    if (p == std::string::npos) return false;
+    const char* start = text.c_str() + p + 1;
+    char* end = nullptr;
+    out = std::strtod(start, &end);
+    return end != start;
+}
+
+bool TerrainConfig::loadJson(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) return false;
+    std::stringstream ss;
+    ss << in.rdbuf();
+    const std::string t = ss.str();
+    double mpp, lo, hi, cx = 0.0, cy = 0.0;
+    if (!jsonNumber(t, "meters_per_pixel", mpp) || !jsonNumber(t, "min_altitude", lo) ||
+        !jsonNumber(t, "max_altitude", hi))
+        return false;
+    metersPerPixel = float(mpp);
+    minHeight = float(lo);
+    maxHeight = float(hi);
+    georeferenced = jsonNumber(t, "center_x", cx) && jsonNumber(t, "center_y", cy);
+    centerX = cx;
+    centerY = cy;
+    return true;
+}
 
 bool Terrain::load(const std::string& path, const TerrainConfig& cfg) {
     cfg_ = cfg;
@@ -18,9 +54,10 @@ bool Terrain::load(const std::string& path, const TerrainConfig& cfg) {
     }
     if (w_ < 2 || h_ < 2) return false;
 
-    // 2) Converter para metros: altura = valor_normalizado * desnivel.
+    // 2) Converter para metros: altura = minimo + valor_normalizado * (maximo - minimo).
     heights_.resize(gray.size());
-    for (size_t i = 0; i < gray.size(); ++i) heights_[i] = gray[i] * cfg_.maxHeight;
+    const float range = cfg_.maxHeight - cfg_.minHeight;
+    for (size_t i = 0; i < gray.size(); ++i) heights_[i] = cfg_.minHeight + gray[i] * range;
     auto mm = std::minmax_element(heights_.begin(), heights_.end());
     minH_ = *mm.first;
     maxH_ = *mm.second;

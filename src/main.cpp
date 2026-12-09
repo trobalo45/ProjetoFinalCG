@@ -333,7 +333,13 @@ int main(int argc, char** argv) {
         Programs programs;
         if (!programs.reload()) return 1;
 
-        TerrainConfig cfg;  // 10 m/pixel, 1000 m de desnivel (ver NOTAS.md)
+        // Escala do heightmap: do JSON com o mesmo nome (terreno real, gerado por
+        // tools/dem_to_heightmap.py); sem JSON, a do provisorio (10 m/px, 0-1000 m).
+        TerrainConfig cfg;
+        const std::string jsonPath = heightmapPath.substr(0, heightmapPath.find_last_of('.')) + ".json";
+        if (cfg.loadJson(jsonPath))
+            std::printf("Escala do terreno (%s): %.1f m/px, %.1f..%.1f m%s\n", jsonPath.c_str(), cfg.metersPerPixel,
+                        cfg.minHeight, cfg.maxHeight, cfg.georeferenced ? ", EPSG:3763" : "");
         Terrain terrain;
         if (!terrain.load(heightmapPath, cfg)) return 1;
 

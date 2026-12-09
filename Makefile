@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap trail bike screenshots
+.PHONY: all run clean heightmap trail bike real-terrain real-trail screenshots
 
 all: $(TARGET)
 
@@ -41,6 +41,10 @@ heightmap:
 # Escolhe os pontos de controlo do trilho a partir do heightmap (ver tools/gen_trail.py)
 trail:
 	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png -o assets/trails/default.txt
+
+# Terreno real (Fase 8): MDT da DGT (assets/real/mdt) -> PNG 16 bits + JSON, a 4 m/px.
+real-terrain:
+	tools/.venv/bin/python tools/dem_to_heightmap.py --res 4 --gpx assets/real/covilha-agua-alta.gpx --out assets/heightmaps/real
 
 # Separa o modelo da bicicleta em pecas (.obj + bike_rig.txt + texturas) e faz o
 # render de verificacao (docs/fase5_pecas_*.jpg). Precisa do Blender (brew install --cask blender).

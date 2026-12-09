@@ -22,7 +22,19 @@
 
 struct TerrainConfig {
     float metersPerPixel = 10.0f;  // distancia horizontal entre pixeis (resolucao do MDT)
-    float maxHeight = 1000.0f;     // desnivel: branco (1.0) -> maxHeight, preto (0.0) -> 0
+    // Altitude = minHeight + valor * (maxHeight - minHeight), valor em [0,1]
+    // (preto = minHeight, branco = maxHeight). Provisorio: 0..1000 m.
+    float minHeight = 0.0f;
+    float maxHeight = 1000.0f;
+    // Terreno real (Fase 8): centro do recorte em EPSG:3763 (ETRS89/PT-TM06).
+    // x local = X - centerX, z local = -(Y - centerY). 0 = sem georreferencia.
+    double centerX = 0.0, centerY = 0.0;
+    bool georeferenced = false;
+
+    // Le o JSON escrito por tools/dem_to_heightmap.py (meters_per_pixel,
+    // min_altitude, max_altitude, center_x, center_y). Devolve false se o
+    // ficheiro nao existir ou nao tiver a escala (fica a config por omissao).
+    bool loadJson(const std::string& path);
 };
 
 class Terrain : public TriangleMesh {

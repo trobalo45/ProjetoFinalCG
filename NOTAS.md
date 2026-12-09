@@ -947,6 +947,34 @@ A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **de
 - Medido no trilho todo a 20 km/h. Tempo vs L/v: **−0,003% / −0,002% / −0,001%** a 30 / 60 / 144 FPS (era −0,01% / −0,02% / **+0,17%**). O resto é o último frame, que acaba no fim do trilho.
 - **Screenshots deterministas**: em modo screenshot, `dt` passa a ser fixo (1/60 s) e o minimapa é atualizado em todos os frames. Antes, o screenshot do HUD (o único em que o ciclista anda) dependia da velocidade da máquina: duas execuções davam ~1 M píxeis diferentes, e agora dão 0. Os outros screenshots não mudaram: as fases 4, 6 e 7 (fim) saem iguais píxel a píxel, e a 1.ª pessoa da Fase 5 é igual antes e depois desta mudança. O `docs/fase5_primeira_pessoa.jpg` é de antes do novo contacto das rodas da Fase 6.
 
+### 1. Pipeline DGT → PNG (`tools/dem_to_heightmap.py`, `make real-terrain`)
+**Dados**: MDT LiDAR de 2 m da **DGT** (Centro de Dados), em 80 folhas GeoTIFF de 1×1 km (500×500, float32, nodata = −999), em **EPSG:3763** (ETRS89/PT-TM06, metros). O nome da folha dá o canto inferior esquerdo, `MDT-2m-XXXYYY → ((XXX−200)·1000, (YYY−301)·1000)`. **Verificado com os metadados das 80 folhas** (CRS e `bounds`): 0 diferenças. Cobrem x 44–56 km e y 65–72 km; na coluna x = 44 faltam as folhas de y 66–69. O script usa **todas as folhas que existirem**, por isso, se se acrescentarem as 8 folhas a sul (de 247365 a 254365), o recorte passa a ter a margem completa.
+
+**CRS**: o GPX vem em WGS84 (lat/lon, graus). O `pyproj` projeta-o para EPSG:3763 (`Transformer.from_crs("EPSG:4326", "EPSG:3763", always_xy=True)`), o mesmo sistema do MDT, em metros e com eixos x = este, y = norte. A app trabalha num sistema **local** centrado no recorte: `x = X − centro_x`, `z = −(Y − centro_y)`, porque na app o norte é −Z.
+
+**Passos**:
+1. **Recorte**: a caixa do trilho (GPX projetado) tem 2,76 × 3,25 km. Pede-se um quadrado com 1,5 km de margem, portanto 6,25 km de lado. Procura-se numa grelha de 50 m o quadrado que só usa folhas existentes, contém o trilho, maximiza a **menor margem** (até 1,5 km) e, em caso de empate, fica o mais **centrado** possível.
+   Resultado: x 48 100–54 352, y 65 000–71 252. Margens: oeste 1742 m, este 1747 m, **sul 586 m**, norte 2414 m. A sul não há folhas abaixo de y = 65 km, e o script **avisa**. O quadrado encostou a sul, por isso o trilho ficou 914 m a sul do centro.
+2. **Mosaico + reamostragem**: `rasterio.merge` só com as 49 folhas que tocam o recorte, com `res = 4 m` e `Resampling.average` (cada píxel de 4 m é a média dos 4 de 2 m). O nodata (297 píxeis, 0,012%, nas costuras entre folhas) é preenchido com o vizinho válido mais próximo (`scipy.ndimage.distance_transform_edt`).
+3. **PNG de 16 bits + JSON**: `v = round((h − h_min)/(h_max − h_min) · 65535)`, com h entre 436,9 e 1593,2 m. Cada nível vale 1,76 cm. O JSON (`assets/heightmaps/real.json`) guarda os m/px, as altitudes mín./máx., a origem e o centro em EPSG:3763, o recorte, as margens, a fonte e a licença.
+   **Convenção**: cada píxel é um **vértice** da malha (o centro do píxel de 4 m), e a linha 0 é o **norte**. O vértice (0,0) fica em `(origin_x, origin_y) = (48 102, 71 250)`, e o terreno tem `(1563 − 1) · 4 = 6248 m` de lado.
+
+**Na app** (`TerrainConfig::loadJson`): se existir um `.json` com o mesmo nome do PNG, lê `meters_per_pixel`, `min_altitude`, `max_altitude` e o centro. A altitude passa a ser `h = min + v·(max − min)`; antes era `v · 1000 m`, fixo. Sem JSON (o provisório) fica como antes: 10 m/px e 0–1000 m. O leitor é mínimo e só lê pares `"chave": número`; o ficheiro é gerado pelo nosso script.
+
+**Validação**:
+- A app imprime o início do trilho real em EPSG:3763, `(51 216,9; 68 837,6)`, com **1038,61 m**. O MDT lido **diretamente** do GeoTIFF nesse ponto (folha MDT-2m-251369, bilinear pelos centros dos píxeis de 2 m) dá **1038,84 m**: 23 cm de diferença, que vêm da média para 4 m. Num raio de 4 m, o próprio MDT varia de 1035,1 a 1039,1 m.
+- A imagem de relevo (sombreado) do PNG mostra a orientação certa: a Serra da Estrela a oeste, a malha urbana da Covilhã a este, e o GPX sobre caminhos visíveis no LiDAR.
+
+**Resolução: 4 ou 5 m/px** (`--bench`: Retina 2560×1600, sem vsync, com bicicleta, no trilho real a 1 km do início):
+
+| | triângulos | sem HUD | minimapa 20 Hz (região) |
+|---|---|---|---|
+| provisório 10 m/px | 2,1 M | 337 FPS (2,97 ms) | 311 FPS (3,22 ms) |
+| **real 4 m/px** (escolhido) | **4,9 M** | **302 FPS (3,31 ms)** | **287 FPS (3,48 ms)** |
+| real 5 m/px | 3,1 M | 352 FPS (2,84 ms) | 324 FPS (3,09 ms) |
+
+As duas resoluções ficam muito acima dos 60 FPS. Escolheu-se 4 m porque custa só +0,4 ms por frame e dá o dobro dos vértices por baixo de um trilho de 2 m, o que melhora os declives, o assentamento e o "escavar". Como não há frustum culling, os 4,9 M triângulos passam pelo vertex shader em todos os frames, e o bench já é o pior caso. **Não foi preciso culling por blocos nem LOD**; o minimapa continua a desenhar só a região por baixo dele (81 608 triângulos).
+
 ---
 
 ## Checklist do enunciado

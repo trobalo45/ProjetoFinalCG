@@ -451,3 +451,6 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              do tempo/odómetro em double (desvio de 0,17% a 144 FPS → 0,001%);
              screenshots deterministas (dt fixo); .gitignore com as folhas
              da DGT (assets/real/mdt, mds) e *.gpx.
+09 dez 2026  Fase 8, parte 1: tools/dem_to_heightmap.py (MDT da DGT → PNG 16
+             bits + JSON, recorte de 6,25 km a 4 m/px) e leitura da escala do
+             JSON na app (TerrainConfig::loadJson).
