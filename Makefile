@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap trail bike real-terrain real-trail landmarks trees compare-splines screenshots
+.PHONY: all run clean heightmap trail bike real-terrain real-trail landmarks trees tree-models compare-splines screenshots
 
 all: $(TARGET)
 
@@ -48,6 +48,10 @@ trail:
 # Pontos de referencia reais (Fase 9): OpenStreetMap (Overpass) -> assets/real/landmarks.json
 landmarks:
 	tools/.venv/bin/python tools/osm_landmarks.py --out assets/real/landmarks.json
+
+# Modelos das arvores (Fase 10): OBJ do Kenney (CC0) -> assets/trees/*.mesh
+tree-models:
+	tools/.venv/bin/python tools/prepare_trees.py
 
 # Arvores reais (Fase 10): CHM = MDS - MDT (assets/real/mds e mdt, fora do git),
 # sem edificios do OSM, topos das arvores -> assets/real/trees.bin + canopy.png.

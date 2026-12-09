@@ -31,6 +31,7 @@
  *   --screenshot-top f.png     vista aerea com o trilho todo (com --follow m: zoom nesse
  *                              ponto, --top-size metros de lado, por omissao 300)
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
+ *   --screenshot-aerial f.jpg  vista aerea obliqua (drone) atras do ponto --follow m, com nevoeiro
  *   --mode mask|ribbon|both    tecnica de desenho do trilho (como a tecla M)
  *   --debug                    pontos de controlo e curvas (como a tecla T)
  *   --carve                    trilho escavado (como a tecla G)
@@ -39,6 +40,8 @@
  *   --speed kmh                velocidade do ciclista (inclinacao nas curvas nos screenshots)
  *   --view first|third         camara do trilho em 1a ou 3a pessoa (como a tecla V)
  *   --no-bike                  sem bicicleta (como a tecla N): camara do enunciado (3.1)
+ *   --no-trees                 sem arvores (como a tecla J)
+ *   --tree-lod m / --tree-dist m  distancia modelo -> impostor / distancia maxima das arvores
  *   --no-livery                bicicleta com as cores originais (como a tecla U)
  *
  * Teclas: ver Input.cpp (tabela unica) ou carregar em H.
@@ -50,6 +53,7 @@
 #include "Camera.h"
 #include "CameraTransition.h"
 #include "GameState.h"
+#include "Forest.h"
 #include "Geo.h"
 #include "Hud.h"
 #include "Landmarks.h"
@@ -105,7 +109,7 @@ const char* modeName(TrailMode m) {
     return m == TrailMode::Ribbon ? "fita" : m == TrailMode::Mask ? "mascara" : "mascara+fita";
 }
 
-enum class Shot { None, Default, Top, Ground, Menu, Transition, Pause, Hud, End };
+enum class Shot { None, Default, Top, Ground, Aerial, Menu, Transition, Pause, Hud, End };
 
 // Compila um programa novo. Em caso de erro devolve nullptr e mostra o log,
 // para que o R (recarregar) nao rebente a aplicacao por causa de um erro de sintaxe.
@@ -123,7 +127,7 @@ std::unique_ptr<GLSLProgram> buildProgram(const char* vert, const char* frag) {
 }
 
 struct Programs {
-    std::unique_ptr<GLSLProgram> terrain, trail, debug, sky, bike, map;
+    std::unique_ptr<GLSLProgram> terrain, trail, debug, sky, bike, map, tree, impostor;
     // Tudo ou nada: se um falhar, os programas atuais ficam como estavam.
     bool reload() {
         auto t = buildProgram("shaders/terrain.vert", "shaders/terrain.frag");
@@ -132,13 +136,17 @@ struct Programs {
         auto k = buildProgram("shaders/skybox.vert", "shaders/skybox.frag");
         auto b = buildProgram("shaders/bike.vert", "shaders/bike.frag");
         auto m = buildProgram("shaders/map.vert", "shaders/map.frag");
-        if (!t || !r || !d || !k || !b || !m) return false;
+        auto e = buildProgram("shaders/tree.vert", "shaders/tree.frag");          // arvores 3D (Fase 10)
+        auto i = buildProgram("shaders/impostor.vert", "shaders/impostor.frag");  // impostores
+        if (!t || !r || !d || !k || !b || !m || !e || !i) return false;
         terrain = std::move(t);
         trail = std::move(r);
         debug = std::move(d);
         sky = std::move(k);
         bike = std::move(b);
         map = std::move(m);
+        tree = std::move(e);
+        impostor = std::move(i);
         return true;
     }
 };
@@ -250,6 +258,8 @@ int main(int argc, char** argv) {
     float lateralAt = 0.0f;  // --lateral
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
     bool showBike = true, thirdPerson = false, noLivery = false;
+    bool showTrees = true;                       // J (Fase 10)
+    float treeLod = -1.0f, treeDist = -1.0f;     // --tree-lod / --tree-dist (< 0: os do Forest)
     int winW = 1280, winH = 800;
     float transitionAt = 0.5f;  // --transition-at
     float topSize = 300.0f;     // --top-size
@@ -261,6 +271,7 @@ int main(int argc, char** argv) {
         if (a == "--screenshot" && hasNext) { shot = Shot::Default; shotPath = argv[++i]; }
         else if (a == "--screenshot-top" && hasNext) { shot = Shot::Top; shotPath = argv[++i]; }
         else if (a == "--screenshot-ground" && hasNext) { shot = Shot::Ground; shotPath = argv[++i]; }
+        else if (a == "--screenshot-aerial" && hasNext) { shot = Shot::Aerial; shotPath = argv[++i]; }
         else if (a == "--screenshot-menu" && hasNext) { shot = Shot::Menu; shotPath = argv[++i]; }
         else if (a == "--screenshot-transition" && hasNext) { shot = Shot::Transition; shotPath = argv[++i]; }
         else if (a == "--screenshot-pause" && hasNext) { shot = Shot::Pause; shotPath = argv[++i]; }
@@ -278,6 +289,9 @@ int main(int argc, char** argv) {
         else if (a == "--speed" && hasNext) speedAt = std::stof(argv[++i]);
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
+        else if (a == "--no-trees") showTrees = false;
+        else if (a == "--tree-lod" && hasNext) treeLod = std::stof(argv[++i]);
+        else if (a == "--tree-dist" && hasNext) treeDist = std::stof(argv[++i]);
         else if (a == "--no-livery") noLivery = true;
         else if (a == "--top-size" && hasNext) topSize = std::stof(argv[++i]);
         else if (a == "--transition-at" && hasNext) transitionAt = std::stof(argv[++i]);
@@ -434,6 +448,21 @@ int main(int argc, char** argv) {
         const float grassTiling = terrain.width() / 25.0f;  // um "azulejo" de relva = 25 m
         const float dirtTiling = terrain.width() / 3.0f;    // terra = 3 m (grao mais fino)
 
+        // Arvores reais (Fase 10): tools/canopy.py -> assets/real/trees.bin. So no
+        // terreno real (as coordenadas sao as do recorte). Tempo de carregamento
+        // medido (ficheiro + alturas + VBOs + atlas dos impostores).
+        Forest forest;
+        if (cfg.georeferenced) {
+            double t0 = glfwGetTime();
+            if (forest.load("assets/real/trees.bin", "assets/trees/pine.mesh", "assets/trees/broadleaf.mesh", terrain) &&
+                forest.bakeImpostors(*programs.tree)) {
+                if (treeLod > 0.0f) forest.lodDistance = treeLod;
+                if (treeDist > 0.0f) forest.maxDistance = treeDist;
+                std::printf("Arvores carregadas em %.0f ms (modelo ate %.0f m, impostores ate %.0f m)\n",
+                            (glfwGetTime() - t0) * 1000.0, forest.lodDistance, forest.maxDistance);
+            }
+        }
+
         Bike bike;
         if (!bike.load("assets/bike")) {
             std::fprintf(stderr, "Bicicleta nao carregada: N e V ficam sem efeito.\n");
@@ -471,7 +500,7 @@ int main(int argc, char** argv) {
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
         // (Com --screenshot-top o --follow so diz onde fazer zoom: a camara fica livre.)
-        if (shot == Shot::None || shot == Shot::Hud || shot == Shot::End || (followAt >= 0.0f && shot != Shot::Top))
+        if (shot == Shot::None || shot == Shot::Hud || shot == Shot::End || (followAt >= 0.0f && shot != Shot::Top && shot != Shot::Aerial))
             camera.setMode(trailView);
 
         // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
@@ -552,6 +581,17 @@ int main(int argc, char** argv) {
             camera.setPosition(glm::vec3(c.x, hi.y + H, c.z + 0.02f * H));
             camera.lookAt(glm::vec3(c.x, lo.y, c.z));
             fogDensity = 0.0f;  // sem nevoeiro: e uma vista "de mapa"
+        } else if (shot == Shot::Aerial) {
+            // Vista de "drone" (Fase 10): 260 m atras e 70 m ao lado do ponto s, 150 m
+            // acima dele, a olhar para 120 m a frente: floresta e trilho em perspetiva
+            // obliqua (vistos de cima na vertical, os impostores ficariam de lado).
+            float s0 = followAt >= 0.0f ? std::min(followAt, trail.length()) : 0.1f * trail.length();
+            glm::vec3 p = trail.pointAt(s0), t = trail.tangentAt(s0);
+            glm::vec3 f = glm::normalize(glm::vec3(t.x, 0, t.z)), side = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
+            glm::vec3 eye = p - f * 260.0f + side * 70.0f;
+            eye.y = std::max(p.y, terrain.heightAt(eye.x, eye.z)) + 150.0f;
+            camera.setPosition(eye);
+            camera.lookAt(trail.pointAt(std::min(s0 + 120.0f, trail.length())));
         } else if (shot == Shot::Ground) {
             // Ao nivel do chao: um pouco atras e ao lado de um ponto do trilho,
             // a olhar para onde o trilho segue.
@@ -598,13 +638,19 @@ int main(int argc, char** argv) {
         // --bench: configuracoes medidas em sequencia (60 frames de aquecimento
         // + 400 medidos cada), sem vsync. Tempo de frame no CPU (relogio) e
         // tempo de GPU de cada passagem (queries).
-        struct BenchPhase { const char* name; bool hud; float hz; bool full; };
+        // Fase 10: arvores com varias distancias de LOD (modelo -> impostor) e
+        // maximas; a ultima linha desenha so modelos 3D (sem impostores) ate 3 km.
+        struct BenchPhase { const char* name; bool hud; float hz; bool full; bool trees; float lod, maxd; };
         const BenchPhase phases[] = {
-            {"sem HUD", false, 20.0f, false},
-            {"minimapa todos os frames, terreno inteiro", true, 0.0f, true},
-            {"minimapa todos os frames, so a regiao", true, 0.0f, false},
-            {"minimapa a 20 Hz, so a regiao", true, 20.0f, false},
-            {"minimapa a 20 Hz, terreno inteiro", true, 20.0f, true},
+            {"sem HUD, sem arvores", false, 20.0f, false, false, 160.0f, 3000.0f},
+            {"sem HUD, arvores (LOD 160 m, max 3 km)", false, 20.0f, false, true, 160.0f, 3000.0f},
+            {"HUD, sem arvores", true, 20.0f, false, false, 160.0f, 3000.0f},
+            {"HUD, arvores (LOD 160 m, max 3 km)", true, 20.0f, false, true, 160.0f, 3000.0f},
+            {"HUD, arvores, LOD 80 m", true, 20.0f, false, true, 80.0f, 3000.0f},
+            {"HUD, arvores, LOD 300 m", true, 20.0f, false, true, 300.0f, 3000.0f},
+            {"HUD, arvores, max 1,5 km", true, 20.0f, false, true, 160.0f, 1500.0f},
+            {"HUD, arvores, max 5 km", true, 20.0f, false, true, 160.0f, 5000.0f},
+            {"HUD, so modelos 3D ate 3 km (sem impostores)", true, 20.0f, false, true, 3000.0f, 3000.0f},
         };
         const int nPhases = int(sizeof(phases) / sizeof(phases[0]));
         int benchPhase = 0, benchFrame = 0;
@@ -615,8 +661,8 @@ int main(int argc, char** argv) {
             gpuScene.init();
             gpuMini.init();
         }
-        struct BenchResult { double frameMs, sceneMs, miniMs; size_t tris; };
-        BenchResult results[8];
+        struct BenchResult { double frameMs, sceneMs, miniMs; size_t tris; Forest::Stats trees; };
+        BenchResult results[16];
 
         bool wireframe = false;
         double lastTime = glfwGetTime(), fpsTimer = lastTime;
@@ -670,8 +716,13 @@ int main(int argc, char** argv) {
         };
 
         // ---------------- Ciclo principal ----------------
+        bool firstFrame = true;
         while (!glfwWindowShouldClose(window)) {
             double now = glfwGetTime();
+            if (firstFrame) {  // tempo de arranque (glfwGetTime conta desde o glfwInit)
+                std::printf("Arranque: %.0f ms ate ao primeiro frame\n", now * 1000.0);
+                firstFrame = false;
+            }
             float dt = float(now - lastTime);
             lastTime = now;
             // Screenshots deterministas: dt fixo (com o dt real, o screenshot do
@@ -683,6 +734,9 @@ int main(int argc, char** argv) {
                 showHud = ph.hud;
                 minimap.rateHz = ph.hz;
                 minimapFullTerrain = ph.full;
+                showTrees = ph.trees;
+                forest.lodDistance = ph.lod;
+                forest.maxDistance = ph.maxd;
                 ride.paused = false;
                 if (benchFrame == 60) {
                     benchStart = now;
@@ -690,17 +744,21 @@ int main(int argc, char** argv) {
                     gpuMini.reset();
                 }
                 if (benchFrame == 460) {
-                    results[benchPhase] = {1000.0 * (now - benchStart) / 400.0, gpuScene.avg(), gpuMini.avg(), miniTris};
+                    results[benchPhase] = {1000.0 * (now - benchStart) / 400.0, gpuScene.avg(), gpuMini.avg(), miniTris,
+                                           ph.trees ? forest.stats() : Forest::Stats{}};
                     benchFrame = 0;
                     if (++benchPhase == nPhases) {
                         std::printf("\n=== --bench (%dx%d, sem vsync, 400 frames por linha) ===\n",
                                     Input::framebufferWidth(), Input::framebufferHeight());
-                        std::printf("%-44s %9s %7s %11s %13s %12s\n", "configuracao", "frame ms", "FPS",
-                                    "GPU cena ms", "GPU minimapa", "tri. minimapa");
+                        std::printf("%-46s %9s %7s %11s %13s %12s %9s %10s %6s\n", "configuracao", "frame ms", "FPS",
+                                    "GPU cena ms", "GPU minimapa", "tri. minimapa", "modelos", "impostores",
+                                    "draws");
                         for (int i = 0; i < nPhases; ++i)
-                            std::printf("%-44s %9.2f %7.0f %11.2f %10.2f ms %12zu\n", phases[i].name,
+                            std::printf("%-46s %9.2f %7.0f %11.2f %10.2f ms %12zu %9zu %10zu %6d\n", phases[i].name,
                                         results[i].frameMs, 1000.0 / results[i].frameMs, results[i].sceneMs,
-                                        results[i].miniMs, phases[i].hud ? results[i].tris : size_t(0));
+                                        results[i].miniMs, phases[i].hud ? results[i].tris : size_t(0),
+                                        results[i].trees.models, results[i].trees.impostors,
+                                        results[i].trees.drawCalls);
                         glfwSetWindowShouldClose(window, GLFW_TRUE);
                     }
                 }
@@ -774,6 +832,10 @@ int main(int argc, char** argv) {
             if (Input::wasPressed(Action::ToggleLivery) && bike.hasLivery()) {
                 bike.useLivery = !bike.useLivery;
                 std::printf("Bicicleta: %s\n", bike.useLivery ? "livery UBI" : "cores originais");
+            }
+            if (Input::wasPressed(Action::ToggleTrees) && forest.loaded()) {
+                showTrees = !showTrees;
+                std::printf("Arvores %s\n", showTrees ? "visiveis" : "escondidas");
             }
             if (Input::wasPressed(Action::ToggleBike) && bike.loaded()) {
                 showBike = !showBike;
@@ -1011,6 +1073,18 @@ int main(int argc, char** argv) {
                 glDisable(GL_CULL_FACE);
                 bike.render(bp);
                 glEnable(GL_CULL_FACE);
+            }
+
+            // Arvores (Fase 10): instancing por blocos, modelo perto e impostor longe.
+            // Nao na vista de cima da pausa (ai o pinhal aparece como manchas no chao).
+            if (showTrees && forest.loaded() && !gs.is(AppState::Paused)) {
+                GLSLProgram& ep = *programs.tree;
+                GLSLProgram& ip = *programs.impostor;
+                ep.use();
+                setSceneUniforms(ep, camera, proj, fog);
+                ip.use();
+                setSceneUniforms(ip, camera, proj, fog);
+                forest.render(ep, ip, camera.view(), proj, camera.position(), float(now));
             }
 
             // Skybox: DEPOIS do terreno, para o early-z descartar os pixeis tapados.

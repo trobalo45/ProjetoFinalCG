@@ -41,3 +41,8 @@ Arvores (Fase 10): derivadas do MDS e do MDT da DGT (CC BY 4.0, acima) e das
   pedidas pela Overpass API por tools/canopy.py (cache em assets/real/cache/, fora
   do git). Vao para o git so os resultados: assets/real/trees.bin (arvores) e
   assets/real/canopy.png (cobertura das copas).
+
+Modelos das arvores (Fase 10): Kenney "Nature Kit" 2.1 (www.kenney.nl), licenca
+  CC0 1.0 (assets/trees/kenney/License.txt): tree_pineTallA_detailed (pinheiro) e
+  tree_oak (folhosa). Normalizados e com as cores trocadas por tools/prepare_trees.py
+  (assets/trees/pine.mesh, broadleaf.mesh).

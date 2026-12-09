@@ -32,6 +32,7 @@ enum class Action {
     Menu, Confirm,
     // extras
     TrailRenderMode, Carve, ToggleSkybox, ToggleBob, ToggleView, ToggleBike, ToggleLivery,
+    ToggleTrees,  // Fase 10
     // HUD (Fase 7)
     ToggleHud, ToggleNorthUp,
     Count

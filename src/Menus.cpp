@@ -98,6 +98,7 @@ bool drawStart(UI& ui, float a) {
     int n = 0;
     const char* groups[] = {"Câmara", "Trilho", "HUD"};
     for (const char* g : groups) n += Input::keysInGroup(g, rows + n, 40 - n);
+    rows[n++] = Input::keyHelp(Input::Action::ToggleTrees);
     rows[n++] = Input::keyHelp(Input::Action::Menu);
     rows[n++] = Input::KeyHelp{"Rato", "olhar à volta (volta ao centro sozinho)"};
     const float row = std::min(34.0f * s, (by - 16.0f * s - y) / float(n)), keyW = 118.0f * s;

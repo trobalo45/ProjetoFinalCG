@@ -1260,6 +1260,77 @@ Ficou 2×: um pinhal adulto de pinheiro-bravo tem ~250–400 árvores/ha.
 - à esquerda, o recorte inteiro: CHM em verdes, edifícios OSM a cinzento, sem MDS a branco, trilho a vermelho;
 - à direita, um zoom de 300 m no pinhal junto ao início, com cada árvore e o raio da copa (amarelo = topo detetado, laranja = inferida).
 
+### 2. Modelos, instancing, LOD e impostores (`src/Forest.{h,cpp}`, `shaders/tree.*`, `shaders/impostor.*`)
+**Modelos.** Vêm do Kenney "Nature Kit" 2.1, **CC0** (`assets/trees/kenney/`, com a licença):
+- `tree_pineTallA_detailed`: pinheiro de **134 triângulos**, tronco alto e copa em cone;
+- `tree_oak`: folhosa (carvalho/castanheiro) de **194 triângulos**.
+
+O pinheiro do kit é um cone em camadas (tipo abeto). O pinheiro-bravo tem a copa mais irregular no terço de cima, mas em low-poly a silhueta alta, o tronco nu e o verde-escuro chegam para ler "pinhal". `tools/prepare_trees.py` (`make tree-models`):
+- normaliza a malha (base em y = 0, **altura 1**, **raio da copa 1**), para a matriz de cada árvore ser só escala (raio, altura, raio) com os valores **reais** do LiDAR;
+- recalcula as normais de face (aspeto facetado) e tira 2 triângulos degenerados da folhosa;
+- guarda só o **material** de cada vértice (casca / folhas), porque as cores do Kenney são estilizadas (verde-azulado). As cores reais vêm do shader: pinheiro verde-escuro (0,16, 0,27, 0,11), casca castanho-avermelhada, folhosa mais clara.
+
+**Instancing** (receita `sceneparticlesinstanced` do Cookbook, 3.ª ed., cap. 10, MIT, adaptada a GL 4.1):
+- A malha é enviada uma vez e cada árvore é uma **instância**, com atributos por instância (`glVertexAttribDivisor(loc, 1)`):
+  - uma **mat4** (localizações 3–6): `translate(x, y_terreno − 0,3, z) · rotateY(yaw) · scale(r, h, r)`. O yaw é aleatório mas fixo (hash do índice e da semente);
+  - um **vec4** (localização 7): variação de cor, fase do vento, yaw e altura.
+- São 80 bytes por árvore, 22,6 MB de VBO para as 282 mil.
+- A normal usa a transposta da inversa (`R · S⁻¹`) por causa da escala não uniforme.
+- **Cor por árvore:** brilho 0,8–1,18 e um pequeno desvio de matiz, só nas folhas.
+
+**Blocos de 128 × 128 m** (1767 blocos não vazios).
+- As instâncias estão **ordenadas por bloco** no VBO, cada espécie no seu, e cada bloco guarda o início, o número e a caixa (AABB) das suas árvores.
+- Por frame, no CPU: **frustum culling** dos blocos (planos de Gribb–Hartmann, teste do vértice positivo) e distância horizontal mínima/máxima à câmara.
+- Um draw call `glDrawArraysInstanced` por bloco, espécie e passagem. O GL 4.1 não tem *base instance* (só no 4.2), por isso o início dos atributos por instância muda com `glVertexAttribPointer` antes de cada bloco.
+
+**LOD por árvore**, com cross-fade sem piscar:
+- Perto (até **160 m**, banda de 30 m): o **modelo 3D**.
+- Longe: um **impostor**, um quad virado para a câmara à volta do eixo vertical.
+- A escolha é feita **por árvore** no vertex shader (distância horizontal): fora do seu intervalo, os vértices vão para fora do ecrã e o triângulo é cortado.
+- Na banda, as duas versões desenham-se com **dithering complementar**: limiar de Bayer 4×4 no ecrã, com o modelo onde `bayer < fade` e o impostor onde `bayer ≥ fade`. Em cada píxel aparece exatamente um dos dois, nunca os dois e nunca nenhum, e a passagem não pisca.
+
+**Impostores**, gerados no arranque a partir do **próprio modelo**:
+- FBO com 2 texturas (MRT): **albedo** e **normal no espaço do modelo**, com o material no alfa.
+- **8 vistas** ortográficas à volta do eixo vertical (atlas 8 × 160 × 256 px por espécie), com uma margem de 5% para as folhas não tocarem na célula vizinha nos mipmaps.
+- O fundo é transparente e **preto**, por isso nos mipmaps a cor fica pré-multiplicada pela cobertura, e o shader divide pelo alfa.
+- No impostor:
+  - a vista escolhida é a do azimute **local** da câmara, ou seja o azimute no mundo menos o yaw da árvore; mistura-se a vista com a seguinte;
+  - a normal do atlas é rodada pelo yaw e iluminada com a **mesma** função `treeShade()` do modelo (Lambert "embrulhado" nas folhas e oclusão barata pela altura). Assim o modelo e o impostor têm a mesma cor.
+- Bordas com **alpha-to-coverage** (MSAA 4×), sem ordenar quads nem misturar.
+- A mistura das duas vistas dava alfa ~0,5 onde as silhuetas diferem, e o alpha-to-coverage mostrava metade das amostras (árvore translúcida). Corrigido "afiando" o alfa pelo seu gradiente: `a' = (a − 0,35)/fwidth(a) + 0,5`, com ~1 píxel de transição na borda e interior opaco.
+- **Limitação:** visto de cima na vertical, um impostor fica de lado (quase invisível). Na vista da pausa não há árvores, e o pinhal aparece como manchas no chão (parte 3).
+- **Ao longe:** as árvores desvanecem entre 2,4 e 3 km (alpha-to-coverage). O nevoeiro (1/14 000 m) quase não esconde nada a 3 km, por isso o fim é este desvanecimento. Para lá, o chão do pinhal mantém as manchas da floresta (parte 3).
+- **Bordo do mapa:** as árvores desvanecem como o terreno (o mesmo `uEdgeFade`).
+
+**Vento** (vertex shader, igual no modelo e no impostor): `offset = dir · amp · h · w(y) · (sin(1,3t + φ) + 0,35 sin(3,1t + 1,7φ))`, com `w = clamp((y − 0,3)/0,7)²`.
+- O tronco não mexe (até 30% da altura) e a copa mexe cada vez mais.
+- A amplitude é de 1,2% da altura no topo: ~18 cm num pinheiro de 15 m.
+- Há duas frequências para não parecer um pêndulo, e uma **fase por árvore** para a floresta não balançar em sincronia.
+
+**Desempenho** (`--bench`, 2560×1600, MSAA 4×, Apple M5, bicicleta, terreno real, s = 1 km junto ao pinhal, 400 frames por linha):
+| configuração | frame | FPS | modelos | impostores (enviados) | draw calls |
+|---|---|---|---|---|---|
+| sem HUD, sem árvores | 3,99 ms | 250 | — | — | — |
+| sem HUD, árvores (LOD 160 m, máx. 3 km) | 3,73 ms | 268 | 1388 | 57 314 | 855 |
+| HUD, sem árvores | 4,35 ms | 230 | — | — | — |
+| **HUD, árvores (LOD 160 m, máx. 3 km)** | **3,97 ms** | **252** | 1160 | 33 135 | 690 |
+| HUD, árvores, LOD 80 m | 4,20 ms | 238 | 986 | 30 520 | 657 |
+| HUD, árvores, LOD 300 m | 3,86 ms | 259 | 1877 | 31 507 | 685 |
+| HUD, árvores, máx. 1,5 km | 3,78 ms | 264 | 1154 | 10 156 | 206 |
+| HUD, árvores, máx. 5 km | 3,78 ms | 265 | 1154 | 84 469 | 1167 |
+| **HUD, só modelos 3D até 3 km (sem impostores)** | **13,84 ms** | **72** | 95 391 | — | 1061 |
+
+Leitura (pergunta de defesa: "como se desenham centenas de milhares de árvores?"):
+- **As árvores praticamente não custam nada**: 252 FPS com HUD, contra 230 sem árvores. Desenhadas antes do céu e com depth test, tapam terreno que deixa de ser sombreado: o shader do terreno, com o triplanar e o ruído, é mais caro do que os quads das árvores.
+- "Enviados" são as instâncias dos blocos visíveis. O vertex shader corta as que estão fora do seu intervalo.
+- **Sem impostores**, as mesmas árvores como modelos 3D até 3 km custam **3,5×**: 13,8 ms, 72 FPS e ~95 mil × 134 ≈ 13 M triângulos. Os impostores são o que permite a distância de 3 km.
+- O LOD entre 80 e 300 m e a distância máxima entre 1,5 e 5 km quase não mudam o tempo (±0,3 ms, dentro do ruído das medições): o custo está no terreno. Ficaram **160 m** (o pinheiro low-poly é convincente até aí) e **3 km**.
+- O GPU timer do Apple M5 dá valores pouco fiáveis (ver a Fase 7); conta o tempo de frame.
+
+**Carregamento:** as árvores (ler 282 mil registos, alturas no terreno, ordenar por bloco, VBOs e atlas dos impostores) levam **22 ms**, ou 187 ms na primeira execução (ficheiro fora da cache do disco). O arranque inteiro até ao primeiro frame leva **~575 ms**, igual sem árvores (`Arranque: … ms` na consola).
+
+**Tecla J** (estava livre; está no menu e no H): mostra ou esconde as árvores. `--no-trees`, `--tree-lod m` e `--tree-dist m` servem para screenshots e testes. `--screenshot-aerial f.jpg --follow s` dá uma vista de "drone" oblíqua sobre um ponto do trilho.
+
 ---
 
 ## Checklist do enunciado

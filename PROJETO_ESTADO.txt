@@ -78,7 +78,8 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --screenshot-pause f.jpg, --screenshot-hud f.jpg,
                        --no-hud, --north-up, --minimap-hz x, --bench,
                        --screenshot-end f.jpg, --terrain real|provisorio,
-                       --spline natural|catmull,
+                       --spline natural|catmull, --no-trees,
+                       --tree-lod m, --tree-dist m, --screenshot-aerial f.jpg,
                        --top-size m (zoom do --screenshot-top com --follow),
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
@@ -128,6 +129,8 @@ BikeTrail/
                           Torre na bússola (os do minimapa e os postes 3D
                           saíram na Fase 10, por opção estética)
   src/Json.{h,cpp}        leitor mínimo de JSON (landmarks.json)
+  src/Forest.{h,cpp}      árvores (Fase 10): instancing por blocos de 128 m,
+                          frustum culling, LOD modelo/impostor, atlas, vento
   src/Geo.{h,cpp}         EPSG:3763 → lat/lon (inversa da Mercator Transversa)
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
                           (Fase 6; base do HUD)
@@ -157,6 +160,8 @@ BikeTrail/
   assets/skybox/          cubemap "Drakensberg Solitary Mountain" (Poly Haven,
                           CC0), 6 faces JPG 1024², geradas a partir do HDRI
   assets/fonts/           Inter Regular/Bold (SIL OFL 1.1, OFL.txt)
+  assets/trees/           pine.mesh, broadleaf.mesh (+ kenney/: OBJ originais
+                          do Nature Kit, CC0)
   assets/bike/            bicicleta "MTB Mongoose Tyax" de Saushkin (Sketchfab,
                           CC BY 4.0, crédito em CREDITOS.txt): 7 .obj,
                           bike_rig.txt (eixos), texturas. O zip/.fbx original
@@ -169,7 +174,8 @@ BikeTrail/
                           gpx_to_trail.py (GPX → pontos de controlo),
                           compare_splines.py (Catmull-Rom vs natural),
                           osm_landmarks.py (OSM/Overpass → landmarks.json),
-                          canopy.py (MDS − MDT → árvores, Fase 10)
+                          canopy.py (MDS − MDT → árvores, Fase 10),
+                          prepare_trees.py (OBJ do Kenney → .mesh)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -322,6 +328,7 @@ R          recarregar shaders
 H          ajuda na consola
 I          HUD on/off
 O          minimapa: rumo para cima / norte para cima
+J          árvores on/off (Fase 10)
 Esc        menu de pausa / voltar ao jogo (já não sai da app: "Sair" na pausa)
 Enter      menu inicial: Iniciar trilho
 
@@ -562,3 +569,10 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              (+185 mil inferidas), faixa procedimental esparsa fora do MDS (+4 mil,
              marcadas), sem árvores a < 1,5 m do trilho → assets/real/trees.bin
              (282 mil, 2,3 MB) e canopy.png; imagem docs/fase10_chm_arvores.jpg.
+09 dez 2026  Fase 10, parte 2: árvores na app (src/Forest): modelos Kenney CC0
+             normalizados (tools/prepare_trees.py), instancing com uma matriz por
+             árvore, blocos de 128 m com frustum culling, LOD por árvore com
+             cross-fade por dithering, impostores gerados do modelo (8 vistas,
+             albedo + normal, alpha-to-coverage), vento no vertex shader; tecla J,
+             --no-trees/--tree-lod/--tree-dist/--screenshot-aerial; --bench com
+             árvores (252 FPS com HUD; 72 FPS sem impostores).
