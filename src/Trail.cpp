@@ -63,6 +63,7 @@ bool Trail::load(const std::string& path, const Terrain& terrain, const std::str
     }
 
     spline_ = makeSpline(splineKind, control_);
+    splineKind_ = splineKind;
     terrain_ = &terrain;
     drape(terrain);
     return true;
@@ -196,6 +197,11 @@ void Trail::buildDebugGeometry() {
     nRef_ = GLsizei(reference_.size());
     for (const glm::vec2& p : reference_)
         v.push_back(glm::vec3(p.x, terrain_->surfaceHeightAt(p.x, p.y) + 1.0f, p.y));
+    // A OUTRA spline pelos mesmos pontos de controlo (verde), para comparar a
+    // natural com a Catmull-Rom no debug (Fase 9). Mesma amostragem que a curva amarela.
+    std::unique_ptr<Spline> alt = makeSpline(splineKind_ == "natural" ? "catmull" : "natural", control_);
+    for (int i = 0; i <= curveN; ++i) v.push_back(alt->P(float(i) / curveN) + glm::vec3(0, 1.0f, 0));
+    nAlt_ = curveN + 1;
 
     if (!debugVao_) {
         glGenVertexArrays(1, &debugVao_);
@@ -225,6 +231,9 @@ void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixe
     prog.setUniform("uRound", false);
     prog.setUniform("uColor", glm::vec3(1.0f, 0.15f, 0.1f));
     glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_, nDraped_);
+    // Outra spline (verde): por baixo da amarela, so se ve onde as duas se afastam.
+    prog.setUniform("uColor", glm::vec3(0.2f, 1.0f, 0.3f));
+    glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_ + 2 * nEdge_ + nRef_, nAlt_);
     prog.setUniform("uColor", glm::vec3(1.0f, 0.9f, 0.1f));
     glDrawArrays(GL_LINE_STRIP, nCtrl_, nCurve_);
     // Bordas do trilho (ciano): esquerda e direita.

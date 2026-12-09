@@ -8,11 +8,13 @@
  * FASE 6: maquina de estados MENU -> TRANSICAO -> JOGO <-> PAUSA (GameState), UI 2D.
  * FASE 7: HUD (minimapa por FBO com bussola, painel de dados, perfil, fim do trilho).
  * FASE 8: terreno e trilho REAIS (MDT da DGT + GPX do Wikiloc), o default.
+ * FASE 9: spline natural do professor (por omissao); pontos de referencia (OSM).
  *
  * Sem opcoes abre o MENU inicial; --screenshot e --follow vao direto para o JOGO.
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
  *   --terrain real|provisorio  conjunto terreno+trilho (por omissao: real, Covilha)
+ *   --spline natural|catmull   curva do trilho (por omissao a natural do professor)
  *   --trail f.txt              pontos de controlo (por omissao os do --terrain)
  *   --follow m                 camara do trilho a m metros do inicio (parada)
  *   --screenshot f.png         grava a imagem e sai (vista inicial, ou a do --follow)
@@ -235,6 +237,9 @@ int main(int argc, char** argv) {
     // argumento, ou --trail, sobrepoem-se a escolha.
     std::string heightmapPath, trailPath;
     std::string terrainSet = "real";
+    // Curva do trilho: a spline natural do professor (Fase 9) ou a Catmull-Rom
+    // centripeta das Fases 2-8 (--spline catmull, para comparar).
+    std::string splineKind = "natural";
     std::string shotPath;
     Shot shot = Shot::None;
     TrailMode mode = TrailMode::Mask;
@@ -265,6 +270,7 @@ int main(int argc, char** argv) {
         else if (a == "--bench") bench = true;
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
         else if (a == "--terrain" && hasNext) terrainSet = argv[++i];
+        else if (a == "--spline" && hasNext) splineKind = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
         else if (a == "--speed" && hasNext) speedAt = std::stof(argv[++i]);
@@ -358,7 +364,7 @@ int main(int argc, char** argv) {
         if (!terrain.load(heightmapPath, cfg)) return 1;
 
         Trail trail;
-        if (!trail.load(trailPath, terrain)) return 1;
+        if (!trail.load(trailPath, terrain, splineKind)) return 1;
         trail.printStats();
         // Tracado de referencia para o debug (T): <trilho>_gpx.txt, se existir.
         const std::string refPath = trailPath.substr(0, trailPath.find_last_of('.')) + "_gpx.txt";

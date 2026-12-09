@@ -30,9 +30,10 @@ Passos:
      A ALTITUDE do GPX nao e usada (o GPS erra dezenas de metros: este tem um
      degrau de +104 m a meio): a altura vem do terreno, como no resto da app.
   3. Pontos de controlo: Douglas-Peucker sobre o tracado limpo e depois,
-     enquanto a spline (a MESMA da app: Catmull-Rom centripeta 3D, com a
-     altura do terreno nos pontos de controlo) se afastar mais de --tol m do
-     tracado, acrescenta-se no troco o ponto do tracado mais afastado.
+     enquanto a spline (a MESMA da app: por omissao a natural do professor,
+     --spline catmull para a Catmull-Rom centripeta; 3D, com a altura do
+     terreno nos pontos de controlo) se afastar mais de --tol m do tracado,
+     acrescenta-se no troco o ponto do tracado mais afastado.
   4. Estatisticas com o mesmo assentamento da app (Trail::drape).
 """
 import argparse
@@ -48,7 +49,8 @@ from pyproj import Transformer
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_trail import catmull_rom_centripetal, drape, summarize  # noqa: E402  (mesma spline e assentamento)
+import gen_trail  # noqa: E402
+from gen_trail import drape, spline_dense, summarize  # noqa: E402  (mesma spline e assentamento)
 
 
 class RealTerrain:
@@ -179,7 +181,7 @@ def rdp(P, eps):
 
 def spline_xz(T, ctrl):
     P3 = np.column_stack([ctrl[:, 0], T.surface_height_at(ctrl[:, 0], ctrl[:, 1]), ctrl[:, 1]])
-    dense, sps = catmull_rom_centripetal(P3, samples_per_seg=400)
+    dense, sps = spline_dense(P3, samples_per_seg=400)
     return dense[:, [0, 2]]
 
 
@@ -269,7 +271,10 @@ def main():
     ap.add_argument("--eps", type=float, default=2.0, help="m: Douglas-Peucker inicial")
     ap.add_argument("--sigma", type=float, default=3.0, help="m: suavizacao gaussiana")
     ap.add_argument("--debug-image", default=None)
+    ap.add_argument("--spline", default="natural", choices=["natural", "catmull"],
+                    help="curva da app para que se escolhem os pontos (Fase 9: natural)")
     a = ap.parse_args()
+    gen_trail.SPLINE = a.spline
 
     T = RealTerrain(a.terrain)
     g = gpxpy.parse(open(a.gpx))
@@ -307,7 +312,7 @@ def main():
     d_ts, d_st = deviation(T, track, idx)
     s, sx, sz, sh, _ = drape(T, ctrl)
     st = summarize(s, sx, sz, sh)
-    print(f"pontos de controlo: {len(ctrl)} (Douglas-Peucker {a.eps:g} m + {iters} iteracoes de refinamento)")
+    print(f"pontos de controlo: {len(ctrl)} (spline {a.spline}; Douglas-Peucker {a.eps:g} m + {iters} iteracoes de refinamento)")
     print(f"desvio tracado->spline: medio {d_ts.mean():.2f} m, p99 {np.percentile(d_ts, 99):.2f} m, maximo {d_ts.max():.2f} m")
     print(f"desvio spline->tracado: medio {d_st.mean():.2f} m, maximo {d_st.max():.2f} m")
     w = int(np.argmax(d_ts))
@@ -329,7 +334,7 @@ def main():
         f.write("# https://pt.wikiloc.com/trilhas-mountain-bike/covilha-agua-alta-69653331).\n")
         f.write("# Gerado por tools/gpx_to_trail.py: GPX -> EPSG:3763 -> coordenadas locais do\n")
         f.write(f"# terreno {os.path.basename(a.terrain)} (x = X - {T.meta['center_x']:.1f}, z = -(Y - {T.meta['center_y']:.1f})).\n")
-        f.write(f"# {len(ctrl)} pontos de controlo; spline a <= {d_ts.max():.2f} m do tracado limpo do GPX.\n")
+        f.write(f"# {len(ctrl)} pontos de controlo para a spline {a.spline}; a <= {max(d_ts.max(), d_st.max()):.2f} m do tracado limpo do GPX.\n")
         f.write(f"# {st['length']:.0f} m, D+ {st['up']:.0f} m, D- {st['down']:.0f} m. A altura vem do terreno.\n")
         for p in ctrl:
             f.write(f"{p[0]:.2f} {p[1]:.2f}\n")

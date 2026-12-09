@@ -113,7 +113,8 @@ assets/trails/default.txt  ──►  pontos de controlo (x, surfaceHeightAt(x,z
 | Ficheiro | Responsabilidade |
 |---|---|
 | `src/Spline.{h,cpp}` | interface `Spline` (P, T, length, tFromDistance), tabela de arco, fábrica `makeSpline` |
-| `src/CatmullRomSpline.{h,cpp}` | Catmull-Rom centrípeta (implementação atual) |
+| `src/CatmullRomSpline.{h,cpp}` | Catmull-Rom centrípeta (Fases 2–8; `--spline catmull`) |
+| `src/NaturalCubicSpline.{h,cpp}` | spline cúbica natural do professor (por omissão desde a Fase 9) |
 | `src/Trail.{h,cpp}` | trilho completo (ver acima) + `pointAt(s)`/`tangentAt(s)` para a câmara da Fase 3 |
 | `src/TrailMask.{h,cpp}` | rasteriza o trilho numa textura R8 (campo de distâncias) |
 | `shaders/trail.frag` | Phong + textura de terra para a fita (usa o `terrain.vert`) |
@@ -1063,6 +1064,67 @@ O MDS (superfície: copas, edifícios) menos o MDT (terreno nu) dá a altura do 
 - **Ao longo do trilho** (spline assente, 9,36 km): em **85,9%** do trilho há vegetação > 2 m a menos de 20 m. No corredor de ±20 m, as copas (> 2 m) ocupam **20,6%** da área, com altura **média 5,6 m**, p95 13,0 m e **máxima 30,6 m**.
 - Conclusão para a Fase 9: há árvores/arbustos perto de quase todo o trilho, mas esparsos (1/5 do corredor). Instanciar árvores nos píxeis com MDS − MDT > 2 m, com a escala pela altura, parece viável. Fora da zona do MDS não há dados, e é preciso decidir o que fazer lá (nada, ou uma densidade estatística).
 
+
+## Fase 9: spline do professor e pontos de referência
+
+### 1. Spline cúbica natural do professor (`src/NaturalCubicSpline.{h,cpp}`)
+**Origem.** Adaptada do código disponibilizado pelo Prof. Abel Gomes na cadeira (`interpolationspline3D/main.cpp`, "Abel J. P. Gomes + IA (Google)", 31/10/2026; classes `Parametric1DSpline` e `NaturalCubicSpline3D`). O código original fica em `third_party_ref/` (fora do git), e o crédito está no topo dos dois ficheiros.
+
+**A matemática (a dele, sem alterações):**
+- Nós por **comprimento de corda**: `u_0 = 0`, `u_i = u_{i−1} + |P_i − P_{i−1}|` (em 3D, com a altura do terreno), `u ∈ [0, maxT]`.
+- Para cada coordenada, um cúbico por troço: `S_i(u) = a_i + b_i·du + c_i·du² + d_i·du³`, com `du = u − u_i` e `a_i = P_i`.
+- Posição, 1.ª e 2.ª derivadas contínuas nos pontos interiores. Com `h_i = u_{i+1} − u_i`, isto dá um sistema **tridiagonal** nos `c_i`:
+  `h_{i−1} c_{i−1} + 2(h_{i−1} + h_i) c_i + h_i c_{i+1} = 3/h_i (a_{i+1} − a_i) − 3/h_{i−1} (a_i − a_{i−1})`.
+  Resolve-se pelo algoritmo de Thomas (eliminação `l, μ, z` e substituição para trás), em O(n).
+- Condição **natural**: segunda derivada nula nas pontas (`c_0 = c_{n−1} = 0`). Depois, `b_i = (a_{i+1} − a_i)/h_i − h_i (c_{i+1} + 2c_i)/3` e `d_i = (c_{i+1} − c_i)/(3h_i)`.
+
+**Adaptações para a interface `Spline`:**
+- `t` normalizado: `P(t)` avalia em `u = t·maxT`, para `t ∈ [0,1]` como as outras curvas.
+- Tangente **analítica**, `S'(u) = b_i + 2c_i·du + 3d_i·du²` (normalizada), em vez da diferença central da classe base.
+- Coeficientes e somas em **double**. O trilho real tem 9,4 km e troços de 2 m a centenas de metros; em float, `u` perto do fim só tem ~1 mm de resolução. A saída volta a `float`.
+- Pontos repetidos (corda 0) são ignorados: davam `h = 0`, uma divisão por zero.
+- A mesma tabela de comprimento de arco (1000 amostras por troço), por isso `tFromDistance`, a câmara e o resto não mudam.
+
+É a spline **por omissão**. `--spline catmull` volta à Catmull-Rom. No debug (T), a **outra** spline é desenhada a **verde** pelos mesmos pontos de controlo: amarelo = a ativa, verde = a outra, magenta = GPX, vermelho = trilho assente.
+
+O Python tem a mesma curva (`gen_trail.natural_cubic`, mesma eliminação, em float64), e `gen_trail.SPLINE` escolhe a curva em `drape()`. Os dois lados dão os mesmos números: trilho real 9,42 km, D+ 165 / D− 573 (Python 572), declive máx. 38,8% aos 7,22 km; provisório 7,17 km, D+ 52 / D− 431, 20,0%.
+
+**C1 vs C2, em linguagem simples (pergunta de defesa).**
+- **C0**: a curva não tem buracos.
+- **C1**: a **direção** também não salta. Nos pontos de controlo a curva não faz "bico".
+- **C2**: a **curvatura** também não salta: o raio da curva varia de forma contínua. Uma reta que entra numa curva com um raio de 20 m de repente é C1 mas não C2. Ao volante, seria rodar o guiador de golpe.
+
+A Catmull-Rom é C1: cada troço só conhece 4 pontos, e nos nós a curvatura muda de golpe. A natural é C2 porque resolve um sistema **global**: todos os troços "combinam" a curvatura entre si. O preço é que é **global**: mexer um ponto mexe (cada vez menos) a curva toda, e entre pontos muito espaçados a curva pode "embarrigar" (overshoot). A Catmull-Rom é **local** e não faz isso. No BikeTrail a curvatura entra diretamente na inclinação e no guiador da bicicleta (`tan φ = v²κ/g`, `tan δ = Lκ`), por isso o C2 nota-se na suavidade.
+
+**Trilho real: Catmull-Rom vs natural** (`make compare-splines`). Cada curva usa os seus próprios pontos, escolhidos por `gpx_to_trail.py` para essa curva com a mesma tolerância de 3 m. A bicicleta vai a 20 km/h, com a curvatura em ±3 m, `atan(v²κ/g)` limitado a 35° e o filtro τ = 0,3 s a 60 FPS, como em `Bike::update`.
+| | Catmull-Rom (Fase 8) | Natural (Fase 9) |
+|---|---|---|
+| pontos de controlo | 241 | **272** |
+| desvio GPX → curva, médio / máx. | 0,57 / 2,81 m | 0,55 / 2,83 m |
+| desvio curva → GPX, médio / máx. (overshoot) | 0,72 / 2,95 m | 0,74 / **2,98 m** |
+| comprimento (assente) | 9407 m | 9417 m |
+| D+ / D− | 160 / 568 m | 165 / 572 m |
+| declive máx. (10 m) | 36,7% | 38,8% |
+| curvatura máx. (±3 m) | 0,233 1/m (R 4,3 m) | 0,229 1/m (R 4,4 m) |
+| **salto da curvatura nos nós**, mediana / p95 / máx. | 0,0098 / 0,054 / **0,140** 1/m | 0,00002 / 0,00008 / **0,0019** 1/m |
+| roll alvo: variação máx. / p99 | 43,0 / 9,0 °/s | **38,1 / 7,9 °/s** |
+| roll filtrado: variação máx. | 30,0 °/s | 28,7 °/s |
+
+Leitura:
+- **C2 confirmado numericamente.** Nos nós, a curvatura da natural salta ~0 (o que sobra é das diferenças finitas). A Catmull-Rom salta, a meio, 0,01 1/m (como passar de reta para um raio de 100 m), e chega a 0,14 1/m (raio de 7 m).
+- **Inclinação da bicicleta mais suave**: −11% no pico da variação do roll e −12% no p99. A diferença é pequena porque a app já mede a curvatura numa janela de ±3 m e filtra a inclinação (τ = 0,3 s), o que esconde a maior parte dos saltos da Catmull-Rom. Sem esses filtros, a diferença seria maior.
+- **Mais 31 pontos** para a mesma tolerância. A natural é global e, em curvas apertadas seguidas de retas, precisa de mais pontos para não "embarrigar". O refinamento do `gpx_to_trail.py` mede o erro nos dois sentidos, por isso o overshoot fica limitado: **≤ 2,98 m do GPX em todo o trilho**, sem oscilações entre pontos.
+- O declive máximo sobe de 36,7% para 38,8% no mesmo sítio (7,2 km), o troço íngreme com 29% de inclinação lateral (ver a Fase 8): 1 m de diferença em planta muda muito o declive. Fora dele, a distribuição é quase igual (p50 5,0% nas duas, p95 19,1% → 19,3%).
+- **Sem laços**: 0 auto-interseções, raio mínimo de 3,5 m nos ziguezagues (o GPX limpo tem 1,5 m).
+
+**Trilho provisório.** Com os 18 pontos de sempre, a natural ficava 90 m mais longa (7,24 km), com declive máximo de **25,9%** (a Catmull-Rom tinha 19,0%), e afastava-se até **130 m** da poligonal dos pontos de controlo (a Catmull-Rom: 47 m). Isto é overshoot entre pontos a 300–900 m uns dos outros. Não fazia laços. Correção (`gen_trail.py --refine`, `make trail`): onde o declive passa de 20% ou a curva se afasta mais de **50 m** do troço reto validado, insere-se o ponto médio desse troço, até ao fim. Resultado: **25 pontos** (+7 pontos médios, o traçado é o mesmo), 7,17 km, D+ 52 / D− 431 m, declive máximo **20,0%**, afastamento máximo de 46 m, 0 auto-interseções, raio mínimo de 27 m.
+
+**Imagens antigas.** Os pontos de sempre ficam em `assets/trails/default_catmull.txt` e `real_catmull.txt`. As linhas das Fases 1–8 do `make screenshots` usam `--spline catmull --trail …_catmull.txt` e saem iguais (verificado: Fase 4, fim da Fase 7, e o menu e o HUD da Fase 8, iguais píxel a píxel). No debug da Fase 8 só muda a curva verde nova.
+
+**O que depende da curva** (verificado com a natural no trilho real): câmara (1.ª e 3.ª pessoa), bordas e colisões (`pointAt(s, d)`), máscara (construída das amostras), minimapa, perfil (9,40 km), estatísticas (fim do trilho: D+ 165 / D− 572) e pausa. Tudo passa pela interface `Spline` e pelas amostras assentes, e nada teve de mudar.
+
+`docs/fase9_debug_natural_catmull_gpx.jpg`: 50 m em s ≈ 8,4 km, onde as duas curvas se afastam mais com os mesmos pontos (1,9 m). `docs/fase9_gpx_limpeza.jpg`: a limpeza do GPX com os controlos da natural.
+
 ---
 
 ## Checklist do enunciado
@@ -1109,10 +1171,10 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 ### 3.3 "Build and Render the Trail"
 | Enunciado | Estado | Onde / notas |
 |---|---|---|
-| "use an *interpolation curve* to guide a smooth, winding bike trail" | feito | Catmull-Rom centrípeta (interpoladora: passa nos pontos de controlo), `src/CatmullRomSpline.{h,cpp}` |
+| "use an *interpolation curve* to guide a smooth, winding bike trail" | feito | spline cúbica natural do professor (interpoladora, C2), `src/NaturalCubicSpline.{h,cpp}`; a Catmull-Rom centrípeta (C1) fica como alternativa (`--spline catmull`) |
 | "Math: Calculate positions P(t) where t goes from 0.0 to 1.0 between control points" | feito | `Spline::P(t)`, `t ∈ [0,1]`; T: curva amarela |
 | "Orientation: Calculate the tangent vector T(t) = P'(t) to know which direction the bike or camera is facing" | feito | `Spline::T` (e `Trail::tangentAt` no trilho assente): orienta a câmara, a fita e a direção lateral das colisões (e a bicicleta, Fase 5) |
-| "tentative code ... `interpolationspline3D.zip`" | **pendente** | a interface `Spline` + `makeSpline()` estão prontas para a receber (ver "Curva: interface `Spline`"); falta o zip |
+| "tentative code ... `interpolationspline3D.zip`" | **feito (Fase 9)** | adaptado em `src/NaturalCubicSpline.{h,cpp}` (Fase 9, parte 1); o zip fica em `third_party_ref/` (fora do git) |
 | técnica de desenho do trilho livre ("trail rendering approaches") | feito | máscara (principal) e fita (extra), comparadas em "Máscara vs fita" |
 | "by using a pre-generated heightmap terrain ... you can easily identify the triangles of each trail" | feito | **`TrailMask::build` + `terrain.frag`**: os triângulos do trilho são os do próprio terreno, marcados pela máscara; `docs/fase2_chao.jpg` |
 | (nosso) pontos de controlo num ficheiro, trilho assente no relevo, estatísticas | além do pedido | `Trail::load`, `Trail::drape`, `Trail::printStats` |

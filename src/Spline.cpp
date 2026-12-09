@@ -1,6 +1,7 @@
 #include "Spline.h"
 
 #include "CatmullRomSpline.h"
+#include "NaturalCubicSpline.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -44,8 +45,8 @@ float Spline::tFromDistance(float s) const {
 }
 
 std::unique_ptr<Spline> makeSpline(const std::string& kind, const std::vector<glm::vec3>& pts) {
-    if (kind == "catmull-rom") return std::make_unique<CatmullRomSpline>(pts, 0.5f);
-    // Futuro: if (kind == "professor") return std::make_unique<InterpolationSpline3D>(pts);
-    std::fprintf(stderr, "Spline desconhecida '%s', a usar catmull-rom\n", kind.c_str());
-    return std::make_unique<CatmullRomSpline>(pts, 0.5f);
+    if (kind == "natural") return std::make_unique<NaturalCubicSpline>(pts);  // a do professor (Fase 9)
+    if (kind == "catmull" || kind == "catmull-rom") return std::make_unique<CatmullRomSpline>(pts, 0.5f);
+    std::fprintf(stderr, "Spline desconhecida '%s', a usar a natural\n", kind.c_str());
+    return std::make_unique<NaturalCubicSpline>(pts);
 }

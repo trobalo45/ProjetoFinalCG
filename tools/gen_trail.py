@@ -21,10 +21,13 @@ candidatos a pontos de controlo, e cada aresta seja um troco RETO valido:
      reta. Fica o par com maior desnivel.
   3. "String pulling": a partir de cada ponto salta-se para o ponto mais
      distante do caminho cujo segmento reto ainda e valido -> poucos pontos.
-  4. Validacao com a MESMA curva da aplicacao (Catmull-Rom centripeta), assente
+  4. Validacao com a MESMA curva da aplicacao (spline natural; --spline catmull), assente
      no terreno com a altura exata dos triangulos (= Terrain::surfaceHeightAt), a cada 1 m.
      Onde o declive passar MAX_SLOPE, insere-se o ponto medio desse troco reto
-     (que e valido), puxando a spline para a reta. Repete ate MAX_POINTS.
+     (que e valido), puxando a spline para a reta. Desde a Fase 9 tambem onde a
+     spline se afasta > MAX_POLY_DEV do troco reto (a spline natural e global e,
+     junto a trocos longos, "embarriga"). Repete ate MAX_POINTS.
+     --refine f.txt faz SO este passo num trilho existente (sem nova procura).
   5. Como o cume mais alto raramente tem uma descida <= 20% com <= 25 pontos,
      testam-se muitos pares cume/vale e fica o valido com maior desnivel.
      Rejeitam-se viragens > 110 graus nos pontos de controlo: com a spline, uma
@@ -53,6 +56,7 @@ EDGE_SLOPE = 0.18   # limite nos segmentos retos (folga para a spline)
 MAX_SLOPE = 0.20    # limite final pedido
 MIN_POINTS, MAX_POINTS = 15, 25
 MAX_TURN = 110.0    # graus; viragens maiores sao inversoes (a spline faz um "laco")
+MAX_POLY_DEV = 50.0  # m: afastamento maximo da spline ao troco reto validado (Fase 9)
 # 32 direcoes: todos os (dr, dc) com |dr|,|dc| <= 3 e primos entre si. Com so 8
 # direcoes um rumo intermedio vira um "dente de serra" artificial da grelha.
 DIRS = [(dr, dc) for dr in range(-3, 4) for dc in range(-3, 4)
@@ -137,6 +141,55 @@ def catmull_rom_centripetal(pts, samples_per_seg=400):
     return np.vstack(out), samples_per_seg
 
 
+def natural_cubic_coeffs(u, v):
+    """Parametric1DSpline::Build do codigo do professor (interpolationspline3D),
+    igual a src/NaturalCubicSpline.cpp: sistema tridiagonal nos c_i, c_0 = c_{n-1} = 0."""
+    n = len(u)
+    a = np.asarray(v, float)
+    h = np.diff(u)
+    alpha = np.zeros(n)
+    alpha[1:-1] = 3.0 / h[1:] * (a[2:] - a[1:-1]) - 3.0 / h[:-1] * (a[1:-1] - a[:-2])
+    l, mu, z = np.ones(n), np.zeros(n), np.zeros(n)
+    for i in range(1, n - 1):
+        l[i] = 2.0 * (u[i + 1] - u[i - 1]) - h[i - 1] * mu[i - 1]
+        mu[i] = h[i] / l[i]
+        z[i] = (alpha[i] - h[i - 1] * z[i - 1]) / l[i]
+    c = np.zeros(n)
+    for i in range(n - 2, -1, -1):
+        c[i] = z[i] - mu[i] * c[i + 1]
+    b = (a[1:] - a[:-1]) / h - h * (c[1:] + 2.0 * c[:-1]) / 3.0
+    d = (c[1:] - c[:-1]) / (3.0 * h)
+    return a[:-1], b, c[:-1], d
+
+
+def natural_cubic(pts, samples_per_seg=400):
+    """Spline cubica natural 3D do professor (NaturalCubicSpline3D): nos por
+    comprimento de corda, uma spline 1D por coordenada. Mesma saida que
+    catmull_rom_centripetal (samples_per_seg amostras por troco + ultimo ponto)."""
+    p = np.asarray(pts, dtype=float)
+    keep = np.concatenate([[True], np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-6])
+    p = p[keep]  # pontos repetidos (corda 0) partem o sistema, como na app
+    u = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    co = [natural_cubic_coeffs(u, p[:, k]) for k in range(p.shape[1])]
+    f = np.linspace(0, 1, samples_per_seg, endpoint=False)
+    du = (np.diff(u)[:, None] * f[None, :]).ravel()
+    seg = np.repeat(np.arange(len(u) - 1), samples_per_seg)
+    out = np.column_stack([a[seg] + du * (b[seg] + du * (c[seg] + du * d[seg])) for a, b, c, d in co])
+    return np.vstack([out, p[-1][None, :]]), samples_per_seg
+
+
+# Curva usada por drape() e pelos scripts: a mesma da app (--spline). Natural
+# por omissao desde a Fase 9; "catmull" para a das Fases 2-8.
+SPLINE = "natural"
+
+
+def spline_dense(pts, samples_per_seg=400, kind=None):
+    kind = kind or SPLINE
+    if kind == "natural":
+        return natural_cubic(pts, samples_per_seg)
+    return catmull_rom_centripetal(pts, samples_per_seg)
+
+
 def drape(T, ctrl):
     """Igual a Trail::drape() da aplicacao: spline 3D pelos pontos de controlo
     (y = altura do terreno), reamostrada a cada ~1 m de comprimento de arco, e
@@ -144,7 +197,7 @@ def drape(T, ctrl):
     horizontal acumulada), x, z, h e o segmento de controlo de cada amostra."""
     P = np.asarray(ctrl, float)
     P3 = np.column_stack([P[:, 0], T.surface_height_at(P[:, 0], P[:, 1]), P[:, 1]])
-    dense, sps = catmull_rom_centripetal(P3)
+    dense, sps = spline_dense(P3)
     seg_of = np.minimum(np.arange(len(dense)) // sps, len(ctrl) - 2)
     cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(dense, axis=0), axis=1))])
     n = int(np.ceil(cum[-1]))
@@ -239,14 +292,36 @@ def plan(T, C, prev, H, valley):
         k = int(np.argmax([np.linalg.norm(ctrl[i + 1] - ctrl[i]) for i in range(len(ctrl) - 1)]))
         ctrl.insert(k + 1, 0.5 * (ctrl[k] + ctrl[k + 1]))
 
-    # Validar com a spline; onde exceder, inserir o ponto medio desse troco.
+    return refine(T, ctrl, MAX_POINTS)
+
+
+def poly_deviation(ctrl, x, z, seg):
+    """Distancia (XZ) de cada amostra da spline ao troco RETO entre os seus dois
+    pontos de controlo. Os trocos retos foram validados (declive), por isso uma
+    spline que se afasta muito deles sai do corredor testado: e o "overshoot"."""
+    C = np.asarray(ctrl, float)
+    a, b, p = C[seg], C[seg + 1], np.column_stack([x, z])
+    ab = b - a
+    u = np.clip(np.sum((p - a) * ab, 1) / np.maximum(np.sum(ab * ab, 1), 1e-9), 0, 1)
+    return np.linalg.norm(p - (a + u[:, None] * ab), axis=1)
+
+
+def refine(T, ctrl, max_points):
+    """Validar com a spline; onde o declive passar MAX_SLOPE ou a curva se afastar
+    mais de MAX_POLY_DEV do troco reto, inserir o ponto medio desse troco (o
+    ponto medio de um troco valido e valido e puxa a spline para a reta)."""
+    ctrl = [np.asarray(c, float) for c in ctrl]
     while True:
         s, x, z, h, seg = drape(T, ctrl)
         sl = slope_profile(s, h)
+        dv = poly_deviation(ctrl, x, z, seg)
         worst = int(np.argmax(sl))
-        if sl[worst] <= MAX_SLOPE or len(ctrl) >= MAX_POINTS:
+        if (sl[worst] <= MAX_SLOPE and dv.max() <= MAX_POLY_DEV) or len(ctrl) >= max_points:
             return ctrl, s, x, z, h
-        k = int(seg[worst + int(WINDOW) // 2])
+        if sl[worst] > MAX_SLOPE:
+            k = int(seg[min(worst + int(WINDOW) // 2, len(seg) - 1)])
+        else:
+            k = int(seg[int(np.argmax(dv))])
         ctrl.insert(k + 1, 0.5 * (ctrl[k] + ctrl[k + 1]))
 
 
@@ -276,9 +351,26 @@ def main():
     ap.add_argument('--max-dist', type=float, default=4500.0)
     ap.add_argument('--peaks', type=int, default=40, help='cumes candidatos a testar')
     ap.add_argument('--valleys', type=int, default=8, help='vales candidatos por cume')
+    ap.add_argument('--spline', default='natural', choices=['natural', 'catmull'],
+                    help='curva usada na validacao (a mesma da app)')
+    ap.add_argument('--refine', metavar='TRILHO',
+                    help='nao procura: so valida/acrescenta pontos a um trilho existente (Fase 9)')
     args = ap.parse_args()
+    global SPLINE
+    SPLINE = args.spline
 
     T = Terrain(args.heightmap, args.mpp, args.max_height)
+    if args.refine:
+        old = np.loadtxt(args.refine)
+        ctrl, s, x, z, h = refine(T, list(old), MAX_POINTS + 10)
+        st = summarize(s, x, z, h)
+        dv = poly_deviation(ctrl, x, z, drape(T, ctrl)[4])
+        summary = (f"{len(ctrl)} pontos ({len(ctrl) - len(old)} acrescentados a {args.refine}), {st['length'] / 1000:.2f} km, "
+                   f"D+ {st['up']:.0f} m, D- {st['down']:.0f} m, declive max {st['slope'] * 100:.1f}% (janela de 10 m), "
+                   f"afastamento max ao troco reto {dv.max():.1f} m, alt {st['hmin']:.0f}..{st['hmax']:.0f} m")
+        print(summary)
+        write_trail(args.out, ctrl, args, summary + f" [spline {SPLINE}]")
+        return
     R, C, edges = build_graph(T)
     H = T.h[::NODE_STEP, ::NODE_STEP][:R, :C]
     rr, cc = np.mgrid[0:R, 0:C]
@@ -324,7 +416,11 @@ def main():
                f"declive max {st['slope'] * 100:.1f}% (janela de 10 m), alt {st['hmin']:.0f}..{st['hmax']:.0f} m")
     print(f'{tried} pares cume/vale testados. Melhor: {summary}')
 
-    with open(args.out, 'w') as f:
+    write_trail(args.out, ctrl, args, summary + f" [spline {SPLINE}]")
+
+
+def write_trail(out, ctrl, args, summary):
+    with open(out, 'w') as f:
         f.write('# BikeTrail - pontos de controlo do trilho\n')
         f.write('# Formato: uma linha por ponto, "x z" em metros, no sistema do terreno\n')
         f.write('#   (centrado na origem, Y para cima, linha 0 do heightmap = z minimo).\n')
@@ -334,7 +430,7 @@ def main():
         f.write(f'#   {summary}\n')
         for p in ctrl:
             f.write(f'{p[0]:.1f} {p[1]:.1f}\n')
-    print('Escrito', args.out)
+    print('Escrito', out)
 
 
 if __name__ == '__main__':

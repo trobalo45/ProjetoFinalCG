@@ -78,6 +78,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --screenshot-pause f.jpg, --screenshot-hud f.jpg,
                        --no-hud, --north-up, --minimap-hz x, --bench,
                        --screenshot-end f.jpg, --terrain real|provisorio,
+                       --spline natural|catmull,
                        --top-size m (zoom do --screenshot-top com --follow),
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
@@ -104,7 +105,9 @@ BikeTrail/
                           surfaceHeightAt (altura exata dos triângulos), normalAt
   src/Spline.{h,cpp}      interface Spline (P, T, length, tFromDistance) +
                           tabela de comprimento de arco + makeSpline()
-  src/CatmullRomSpline.{h,cpp}  implementação atual (provisória)
+  src/NaturalCubicSpline.{h,cpp}  spline cúbica natural do professor (Abel
+                          Gomes), a curva por omissão (Fase 9)
+  src/CatmullRomSpline.{h,cpp}  Catmull-Rom centrípeta (Fases 2–8; --spline catmull)
   src/Trail.{h,cpp}       trilho: leitura, reamostragem assente no terreno,
                           estatísticas, debug, fita (extra), escavar (extra)
   src/TrailMask.{h,cpp}   máscara do trilho (técnica principal)
@@ -135,8 +138,10 @@ BikeTrail/
                           ui.vert/.frag (texto e painéis 2D), map.vert/.frag
   assets/heightmaps/      provisorio_1025.png (gerado) e real.png + real.json
                           (MDT da DGT, 1563², 4 m/px, escala e origem EPSG:3763)
-  assets/trails/          default.txt (provisório), real.txt (241 pontos do
-                          GPX) e real_gpx.txt (traçado limpo, para o debug T)
+  assets/trails/          default.txt (provisório, 25 pontos) e real.txt (272
+                          pontos do GPX), escolhidos para a spline natural;
+                          *_catmull.txt = os das Fases 2–8 (imagens antigas);
+                          real_gpx.txt (traçado limpo, para o debug T)
   assets/real/            CREDITOS.txt (DGT, Wikiloc); mdt/ e mds/ (folhas
                           GeoTIFF) e o .gpx ficam FORA do git
   assets/textures/        relva Grass004, terra batida Ground054, relva seca
@@ -153,7 +158,8 @@ BikeTrail/
                           (HDRI .hdr → 6 faces do cubemap), prepare_bike.py
                           (Blender headless: separa a bicicleta em peças),
                           dem_to_heightmap.py (MDT → PNG 16 bits + JSON),
-                          gpx_to_trail.py (GPX → pontos de controlo)
+                          gpx_to_trail.py (GPX → pontos de controlo),
+                          compare_splines.py (Catmull-Rom vs natural)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -175,10 +181,14 @@ BikeTrail/
 - Iluminação Phong com luz direcional (sol). Nevoeiro. MSAA 4x.
 - texture.cpp do Cookbook: glTexStorage2D (GL 4.2) trocado por
   glTexImage2D + mipmaps + GL_REPEAT + anisotrópica.
-- Curva: interface Spline. Implementação atual = Catmull-Rom centrípeta
-  (PROVISÓRIA). A spline do professor entra como outra classe + 1 linha
-  em makeSpline(). A tabela de comprimento de arco (t ↔ distância) está
-  na classe base, para a velocidade ser uniforme.
+- Curva: interface Spline. Por omissão (Fase 9) a spline cúbica NATURAL
+  do professor (nós por corda, sistema tridiagonal, C2), adaptada em
+  NaturalCubicSpline (t·maxT, tangente analítica, double). A Catmull-Rom
+  centrípeta (C1, Fases 2–8) fica com --spline catmull. A tabela de
+  comprimento de arco (t ↔ distância) está na classe base. No debug (T) a
+  outra spline aparece a verde. A natural é global e "embarriga" entre
+  pontos espaçados: os pontos foram escolhidos/refinados para ela (real:
+  272 pontos, ≤ 2,98 m do GPX; provisório: +7 pontos médios, ≤ 20%).
 - A altura do trilho NÃO vem do ficheiro: vem do terreno. O trilho é
   reamostrado a cada ~1 m e assente na altura EXATA dos triângulos
   desenhados (não a bilinear, que difere até ~1 m em células de 10 m).
@@ -328,6 +338,8 @@ FEITO
   [x] Fase 8 — terreno real (MDT da DGT) e trilho real (GPX), por
       omissão; texturas da Serra (relva seca, rocha); estatísticas do
       MDS − MDT para a Fase 9
+  [x] Fase 9, parte 1 — spline natural do professor por omissão, trilhos
+      revalidados (sem overshoot/laços), comparação com a Catmull-Rom
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -356,7 +368,8 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       bordo (desvanecimento), --terrain provisorio continua igual
 
 PRÓXIMO
-  [ ] Fase 9 — vegetação a partir do MDS − MDT (ver NOTAS.md, Fase 8)
+  [ ] Fase 9, partes 2–3 — pontos de referência da Covilhã (OSM)
+  [ ] Depois — vegetação a partir do MDS − MDT (ver NOTAS.md, Fase 8)
 
 
 --------------------------------------------------------------------------
@@ -374,7 +387,8 @@ Fase 7  FEITA: HUD (minimapa por FBO + bússola, painel, perfil, fim).
         altitude, declive, distância, tempo, D+/D-; perfil de elevação.
         Texto: já existe (Font/UI, stb_truetype, Fase 6).
 Fase 8  FEITA: dados reais (DGT → PNG 16 bits + JSON; GPX → pontos).
-Fase 9  Vegetação: árvores onde MDS − MDT > 2 m (o MDS cobre 68% do
+Fase 9  Spline do professor (feita) + pontos de referência da Covilhã (OSM).
+Depois  Vegetação: árvores onde MDS − MDT > 2 m (o MDS cobre 68% do
         recorte e 100% do trilho; 86% do trilho tem copas a < 20 m),
         com instancing (cap. 10).
 Depois  Outros extras, conforme o tempo:
@@ -396,7 +410,6 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 --------------------------------------------------------------------------
 [ ] Perguntar ao professor se os compute shaders são obrigatórios.
 [ ] Confirmar o prazo (17 dez?) e o formato da entrega: o enunciado não os diz.
-[ ] Arranjar o interpolationspline3D.zip e integrar a spline do professor.
 [ ] Confirmar no SNIG a licença da coleção MDT/MDS 2 m (assumida CC BY 4.0).
 [ ] Opcional: 8 folhas a sul do MDT (o script usa-as; margem sul fica 1,5 km).
 [ ] README com os créditos (bicicleta CC BY e DGT CC BY: obrigatórios;
@@ -501,3 +514,10 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              da Fase 8 e linhas antigas do make screenshots com --terrain
              provisorio; FPS medidos (234 com HUD); estatísticas MDS − MDT ao
              longo do trilho para a Fase 9. Fase 8 concluída.
+09 dez 2026  Fase 9, parte 1: spline cúbica natural do professor
+             (NaturalCubicSpline, adaptada de interpolationspline3D) como curva
+             por omissão (--spline catmull para a antiga); a mesma curva em
+             Python (gen_trail.natural_cubic); trilho real com novos pontos
+             (272, ≤ 2,98 m do GPX); provisório refinado (gen_trail.py
+             --refine: 25 pontos, ≤ 20%); pontos antigos em *_catmull.txt;
+             debug T desenha a outra spline a verde; tools/compare_splines.py.

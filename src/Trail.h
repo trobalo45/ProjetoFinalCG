@@ -65,7 +65,7 @@ public:
 
     // Le os pontos de controlo, constroi a spline e assenta o trilho no terreno.
     bool load(const std::string& path, const Terrain& terrain,
-              const std::string& splineKind = "catmull-rom");
+              const std::string& splineKind = "natural");
 
     // Volta a assentar as amostras e a reconstruir fita/debug (apos mudar o terreno).
     void drape(const Terrain& terrain);
@@ -126,6 +126,7 @@ private:
     const Terrain* terrain_ = nullptr;  // para pointAt() (y = altura do terreno)
     std::vector<glm::vec3> control_;
     std::unique_ptr<Spline> spline_;
+    std::string splineKind_;
     std::vector<TrailSample> samples_;
     TrailStats stats_;
     RibbonMesh ribbon_;
@@ -135,6 +136,7 @@ private:
     GLsizei nCtrl_ = 0, nCurve_ = 0, nDraped_ = 0, nEdge_ = 0;  // + 2 bordas de nEdge_ pontos
     std::vector<glm::vec2> reference_;  // tracado de referencia (x, z)
     GLsizei nRef_ = 0;                  // no fim do VBO de debug
+    GLsizei nAlt_ = 0;                  // curva da OUTRA spline (comparacao), depois da referencia
     float edgeHalfWidth_ = 1.0f;
     mutable GLuint markerVao_ = 0, markerVbo_ = 0;  // 1 vertice: o ciclista (criado no 1.o render)
 };

@@ -4,22 +4,29 @@
 #   A altura NAO vem daqui: a aplicacao usa Terrain::heightAt(x, z).
 # Gerado por tools/gen_trail.py a partir de assets/heightmaps/provisorio_1025.png
 #   escala: 10 m/px, desnivel 1000 m
-#   18 pontos, 7.15 km, D+ 49 m, D- 428 m, declive max 19.1% (janela de 10 m), alt 39..418 m
+#   25 pontos (7 acrescentados a assets/trails/default_catmull.txt), 7.17 km, D+ 52 m, D- 431 m, declive max 20.0% (janela de 10 m), afastamento max ao troco reto 46.2 m, alt 39..418 m [spline natural]
 -770.0 3230.0
 -420.0 3030.0
 -220.0 2730.0
 -145.0 2705.0
 -70.0 2680.0
 80.0 2630.0
+80.0 2455.0
 80.0 2280.0
 180.0 2130.0
 830.0 1680.0
+1055.0 1230.0
 1280.0 780.0
 1280.0 680.0
 1380.0 530.0
 1330.0 480.0
+1280.0 392.5
+1230.0 305.0
+1130.0 130.0
 930.0 -220.0
 480.0 -220.0
+380.0 -482.5
+280.0 -745.0
 80.0 -1270.0
 -470.0 -1120.0
 -770.0 -1270.0

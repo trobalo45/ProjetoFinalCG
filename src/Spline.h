@@ -2,8 +2,8 @@
  * Spline - interface de uma curva parametrica 3D P(t), t em [0,1] (enunciado).
  *
  * O resto da aplicacao (Trail, e na Fase 3 a camara) so conhece esta
- * interface. Para usar outra curva (ex. o codigo de spline 3D do professor,
- * interpolationspline3D) basta:
+ * interface. Para usar outra curva (foi assim que entrou a spline natural do
+ * professor, NaturalCubicSpline, na Fase 9) basta:
  *   1. criar uma subclasse que implemente P(t) (e, opcionalmente, T(t));
  *   2. chamar buildArcLengthTable() no fim do construtor;
  *   3. acrescentar um caso em makeSpline() (Spline.cpp).
@@ -50,5 +50,7 @@ private:
     std::vector<float> tableS_;  // s(t_i) (crescente)
 };
 
-// Fabrica: "catmull-rom" (por omissao). Ponto unico onde se escolhe a implementacao.
+// Fabrica: "natural" (spline cubica natural do professor, por omissao desde a
+// Fase 9) ou "catmull" (Catmull-Rom centripeta, Fases 2-8). Ponto unico onde se
+// escolhe a implementacao.
 std::unique_ptr<Spline> makeSpline(const std::string& kind, const std::vector<glm::vec3>& controlPoints);
