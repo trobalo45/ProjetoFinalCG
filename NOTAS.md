@@ -1321,7 +1321,7 @@ O pinheiro do kit é um cone em camadas (tipo abeto). O pinheiro-bravo tem a cop
 | **HUD, só modelos 3D até 3 km (sem impostores)** | **13,84 ms** | **72** | 95 391 | — | 1061 |
 
 Leitura (pergunta de defesa: "como se desenham centenas de milhares de árvores?"):
-- **As árvores praticamente não custam nada**: 252 FPS com HUD, contra 230 sem árvores. Desenhadas antes do céu e com depth test, tapam terreno que deixa de ser sombreado: o shader do terreno, com o triplanar e o ruído, é mais caro do que os quads das árvores.
+- ~~As árvores praticamente não custam nada; tapam terreno~~ — **explicação errada, corrigida na Fase 11** (ver "Fase 11: FPS com e sem árvores"). A diferença de ~20 FPS entre "com" e "sem árvores" é um artefacto da medição.
 - "Enviados" são as instâncias dos blocos visíveis. O vertex shader corta as que estão fora do seu intervalo.
 - **Sem impostores**, as mesmas árvores como modelos 3D até 3 km custam **3,5×**: 13,8 ms, 72 FPS e ~95 mil × 134 ≈ 13 M triângulos. Os impostores são o que permite a distância de 3 km.
 - O LOD entre 80 e 300 m e a distância máxima entre 1,5 e 5 km quase não mudam o tempo (±0,3 ms, dentro do ruído das medições): o custo está no terreno. Ficaram **160 m** (o pinheiro low-poly é convincente até aí) e **3 km**.
@@ -1357,7 +1357,7 @@ Leitura (pergunta de defesa: "como se desenham centenas de milhares de árvores?
 | **HUD, só modelos 3D até 3 km (sem impostores)** | **18,32 ms** | **55** | 102 541 | — | 1099 |
 
 - O chão do pinhal custa ~0,5 ms: duas leituras de textura a mais por fragmento do terreno (4,35 → 4,79 ms sem árvores).
-- Com HUD, bicicleta e árvores: **236 FPS** (o alvo era ≥ 60).
+- Com HUD, bicicleta e árvores: **236 FPS** (o alvo era ≥ 60). Atenção: "sem árvores" a 209 FPS **não** quer dizer que as árvores tornam a app mais rápida; ver a Fase 11.
 - **Sem impostores: 55 FPS**, abaixo do alvo: é aqui que se vê para que servem.
 - Com 5 km de distância máxima já se nota o custo dos ~110 mil quads (+0,3 ms).
 
@@ -1369,6 +1369,44 @@ Leitura (pergunta de defesa: "como se desenham centenas de milhares de árvores?
 - `fase10_pausa_floresta.jpg`;
 - `fase10_menu.jpg`;
 - `fase10_chm_arvores.jpg` (debug da parte 1).
+
+## Fase 11: verificação final
+
+### FPS com e sem árvores (porque é que "com árvores" dava mais FPS)
+A tabela da Fase 10 dava **236 FPS com árvores e 209 sem**. Parecia que desenhar 30 mil árvores tornava a app mais rápida. A explicação dada na altura ("as árvores tapam terreno e o early-z poupa o shader do terreno") **foi testada e está errada**.
+
+**O que se verificou no código:**
+- A ordem de desenho é terreno → fita → bicicleta → **árvores** → céu. As árvores vêm **depois** do terreno, por isso o early-z clássico não pode poupar nada ao terreno (quando as árvores chegam, o terreno já foi sombreado).
+- No `--bench` cada linha mede **um ponto de vista diferente**: o ciclista continua a andar a 20 km/h entre linhas (~10 m por linha, ~90 m ao todo), e o número de árvores enviadas muda de linha para linha. As linhas também correm sempre pela mesma ordem ("sem" antes de "com").
+- A resolução do framebuffer depende do ecrã onde a janela abre: 2560×1600 no ecrã Retina do portátil, 1280×800 num monitor externo. Duas execuções seguidas podem dar resoluções diferentes.
+
+**Medições** (ponto de vista fixo, s = 1 km, ciclista parado; fases "sem"/"com" intercaladas 4 + 4 vezes, nas duas ordens; 2560×1600; média de várias execuções):
+| experiência | sem árvores | "com árvores" |
+|---|---|---|
+| normal | 4,7–5,0 ms | 4,4–4,6 ms |
+| árvores desenhadas **antes** do terreno | 5,0 ms | 4,7 ms |
+| árvores **sem escrever profundidade** (não tapam nada) | 5,0 ms | 4,6 ms |
+| árvores com **rasterizer discard** (nenhum píxel desenhado) | 4,9 ms | 4,6 ms |
+| **sem árvores**, só uma espera ativa de 0,3 ms ou de 1 ms no CPU | 5,0 ms | 4,6 ms |
+
+- As árvores cobrem ~38% das amostras do ecrã neste ponto de vista.
+- O "ganho" aparece mesmo quando as árvores não desenham **nenhum** píxel, e até quando **nem há árvores**, só 1 ms de CPU desperdiçado em cada frame. Não vem do que se vê no ecrã: vem do **ritmo** a que o CPU e o GPU trocam frames.
+- Sem vsync, o tempo de frame não é a soma do custo do CPU e do GPU: os dois trabalham em paralelo e o driver/compositor do macOS sincroniza-os. Um pouco de trabalho extra por frame muda esse ritmo (menos esperas, ou o GPU numa frequência mais alta) e dá, neste caso, ~0,4 ms a menos. Os timers de GPU (`GL_TIME_ELAPSED`) mudam da mesma maneira, por isso também não servem para isto no M5.
+- Medindo de forma serializada (`glFinish()` antes de trocar os buffers, para o CPU esperar que o GPU acabe; 1280×800), as árvores **custam** ~0,5 ms: 2,2 → 2,7 ms. A espera de 0,3 ms também passa a somar-se, como devia.
+
+**Conclusão (em linguagem simples, para a defesa):**
+- A diferença 209 ↔ 236 FPS **é um artefacto da medição**, não um efeito real das árvores.
+- O que as medições mostram com segurança:
+  1. com tudo ligado (HUD, bicicleta, 282 mil árvores) a app fica muito acima dos 60 FPS (~230 FPS a 2560×1600);
+  2. as árvores custam pouco (~0,5 ms por frame medido de forma serializada), **graças aos impostores**. Sem eles, só com modelos 3D até 3 km, o frame passa para ~18 ms (55 FPS); essa diferença é grande demais para ser ruído.
+- Diferenças de ±0,4 ms entre linhas do `--bench` (~±20 FPS a 230 FPS) não devem ser lidas como custos reais.
+
+**Tabela corrigida** (valores da Fase 10, 2560×1600):
+| configuração | FPS medidos | leitura correta |
+|---|---|---|
+| HUD, sem árvores | 209 | ~210–235 FPS; diferença dentro do artefacto |
+| HUD, árvores (LOD 160 m, máx. 3 km) | 236 | ~210–235 FPS; custo real ≈ 0,5 ms/frame |
+| HUD, só modelos 3D até 3 km | 55 | custo real: ~4× o frame normal |
 
 ---
 

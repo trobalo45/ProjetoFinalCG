@@ -402,7 +402,9 @@ PRÓXIMO
       Torre na bússola, mapa da pausa, postes 3D, tecla X, menu com o local)
   [x] Fase 10 — árvores e floresta reais do LiDAR (282 mil, instancing, LOD,
       impostores, vento, chão do pinhal, manchas nos mapas)
-  [ ] Próximo: a combinar (README, relatório, extras)
+  [ ] Fase 11 — verificação final: FPS com/sem árvores (feito: artefacto
+      da medição), checklist do enunciado, créditos, FUNCIONALIDADES.txt,
+      README.md
 
 
 --------------------------------------------------------------------------
@@ -591,3 +593,9 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              árvores a < 30 m da câmara (o pinhal fica no fundo), --no-forest
              para as imagens antigas; screenshots da Fase 10; --bench final
              (236 FPS com HUD e árvores; 55 FPS sem impostores). Fase 10 concluída.
+09 dez 2026  Fase 11, parte 1: FPS com e sem árvores investigados com medições
+             (ponto de vista fixo, fases intercaladas, ordem de desenho trocada,
+             árvores sem profundidade / sem píxeis, espera ativa no CPU, glFinish).
+             Os "+27 FPS com árvores" são um artefacto do ritmo CPU↔GPU sem vsync:
+             as árvores custam ~0,5 ms medidos de forma serializada. Explicação
+             da Fase 10 (early-z) corrigida no NOTAS.md; nenhum código alterado.
