@@ -34,8 +34,6 @@ enum class Action {
     TrailRenderMode, Carve, ToggleSkybox, ToggleBob, ToggleView, ToggleBike, ToggleLivery,
     // HUD (Fase 7)
     ToggleHud, ToggleNorthUp,
-    // pontos de referencia (Fase 9)
-    ToggleLandmarks,
     Count
 };
 

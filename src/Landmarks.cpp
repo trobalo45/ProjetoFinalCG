@@ -1,7 +1,6 @@
 #include "Landmarks.h"
 
 #include "Json.h"
-#include "Shader.h"
 #include "Terrain.h"
 #include "Trail.h"
 #include "UI.h"
@@ -69,11 +68,6 @@ bool placeLabel(UI& ui, Placer& pl, glm::vec2 anchor, float gap, const std::stri
 }
 }  // namespace
 
-Landmarks::~Landmarks() {
-    if (vbo_) glDeleteBuffers(1, &vbo_);
-    if (vao_) glDeleteVertexArrays(1, &vao_);
-}
-
 bool Landmarks::load(const std::string& path, const Terrain& terrain) {
     JsonValue root;
     std::string err;
@@ -135,17 +129,6 @@ void Landmarks::setTrailEnds(const Trail& trail) {
     places_.push_back(b);
 }
 
-glm::vec4 Landmarks::bounds() const {
-    glm::vec4 b(1e9f, 1e9f, -1e9f, -1e9f);
-    for (const Landmark& l : places_) {
-        b.x = std::min(b.x, l.pos.x);
-        b.y = std::min(b.y, l.pos.z);
-        b.z = std::max(b.z, l.pos.x);
-        b.w = std::max(b.w, l.pos.z);
-    }
-    return b;
-}
-
 glm::vec4 Landmarks::color(Landmark::Kind k) {
     switch (k) {
         case Landmark::Kind::Start: return glm::vec4(0.25f, 0.85f, 0.35f, 1.0f);   // como o TrailMap
@@ -153,10 +136,6 @@ glm::vec4 Landmarks::color(Landmark::Kind k) {
         case Landmark::Kind::Compass: return glm::vec4(1.0f, 0.62f, 0.22f, 1.0f);  // laranja: fora do mapa
         default: return glm::vec4(0.35f, 0.70f, 1.0f, 1.0f);                       // azul
     }
-}
-
-void Landmarks::label(UI& ui, glm::vec2 anchor, float dx, const std::string& text, float size, float alpha) {
-    drawPill(ui, pillRect(ui, anchor, dx, 0.0f, text, size), text, size, alpha);
 }
 
 glm::vec4 Landmarks::labelRect(UI& ui, glm::vec2 anchor, float dx, float dy, const std::string& text, float size) {
@@ -177,118 +156,6 @@ std::string Landmarks::distanceText(float m) {
             if (*p == '.') *p = ',';  // virgula decimal (portugues)
     }
     return b;
-}
-
-float Landmarks::fadeAt(float d) const {
-    float f0 = fadeStart * maxDistance;
-    if (d <= f0) return 1.0f;
-    return std::clamp(1.0f - (d - f0) / (maxDistance - f0), 0.0f, 1.0f);
-}
-
-// ------------------------------------------------------------------ 3D
-void Landmarks::renderPoles(GLSLProgram& prog, const glm::mat4& viewProj, const glm::vec3& camPos, float proj11,
-                            float fbH, float alpha) {
-    verts_.clear();
-    auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec4 ca, glm::vec4 cb) {
-        verts_.push_back({a, ca});
-        verts_.push_back({b, ca});
-        verts_.push_back({c, cb});
-        verts_.push_back({a, ca});
-        verts_.push_back({c, cb});
-        verts_.push_back({d, cb});
-    };
-    for (const Landmark& l : places_) {
-        if (l.kind != Landmark::Kind::Place) continue;
-        glm::vec2 toCam(camPos.x - l.pos.x, camPos.z - l.pos.z);
-        float dh = glm::length(toCam);
-        float a = fadeAt(dh) * alpha;
-        if (a <= 0.0f) continue;
-        glm::vec3 top = l.pos + glm::vec3(0, poleHeight, 0);
-        // Billboard a volta do eixo vertical: o "lado" do quad e horizontal e
-        // perpendicular a direcao da camara, por isso o poste fica sempre de frente.
-        glm::vec2 h = dh > 1e-3f ? toCam / dh : glm::vec2(1, 0);
-        glm::vec3 side(-h.y, 0.0f, h.x);
-        // Largura constante no ecra: 1 px a distancia d mede 2 d / (H * proj11) m.
-        auto mPerPx = [&](const glm::vec3& p) { return 2.0f * glm::length(camPos - p) / (fbH * proj11); };
-        glm::vec3 base = l.pos - glm::vec3(0, 2.0f, 0);  // enterrado 2 m: sem "pe" no ar em declive
-        float wb = 0.5f * poleWidthPx * mPerPx(base), wt = 0.5f * poleWidthPx * mPerPx(top);
-        glm::vec4 cBase(0.95f, 0.96f, 1.0f, 0.25f * a), cTop(0.95f, 0.96f, 1.0f, 0.90f * a);
-        quad(base - side * wb, base + side * wb, top + side * wt, top - side * wt, cBase, cTop);
-        // "Cabeca" do alfinete: losango de ~4 larguras, na cor dos pontos do mapa.
-        float r = 2.2f * poleWidthPx * mPerPx(top);
-        glm::vec4 cc = color(l.kind);
-        cc.a *= a;
-        glm::vec3 up(0, r, 0);
-        quad(top - up, top + side * r, top + up, top - side * r, cc, cc);
-    }
-    if (verts_.empty()) return;
-    if (!vao_) {
-        glGenVertexArrays(1, &vao_);
-        glGenBuffers(1, &vbo_);
-        glBindVertexArray(vao_);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, pos));
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, color));
-        glEnableVertexAttribArray(1);
-    }
-    glBindVertexArray(vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(verts_.size() * sizeof(Vertex)), verts_.data(), GL_STREAM_DRAW);
-    prog.use();
-    prog.setUniform("uMVP", viewProj);
-    // Transparente e SEM nevoeiro (o shader do mapa nao o tem): ve-se por cima
-    // da neblina ao longe. Com depth test (um monte a frente tapa-o), sem
-    // escrever profundidade (nao tapa o que se desenhar depois).
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_CULL_FACE);
-    glDrawArrays(GL_TRIANGLES, 0, GLsizei(verts_.size()));
-    glEnable(GL_CULL_FACE);
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
-    glBindVertexArray(0);
-}
-
-void Landmarks::drawLabels3D(UI& ui, const glm::mat4& viewProj, const glm::vec3& camPos, const Terrain& terrain,
-                             float alpha) const {
-    const float s = ui.scale(), W = ui.width(), H = ui.height();
-    Placer pl;
-    // Mais perto primeiro: em caso de sobreposicao fica o nome do mais proximo.
-    std::vector<const Landmark*> order;
-    for (const Landmark& l : places_)
-        if (l.kind == Landmark::Kind::Place) order.push_back(&l);
-    std::sort(order.begin(), order.end(), [&](const Landmark* a, const Landmark* b) {
-        return glm::length(a->pos - camPos) < glm::length(b->pos - camPos);
-    });
-    for (const Landmark* l : order) {
-        glm::vec3 top = l->pos + glm::vec3(0, poleHeight, 0);
-        float dh = glm::length(glm::vec2(top.x - camPos.x, top.z - camPos.z));
-        float a = fadeAt(dh) * alpha;
-        glm::vec2 p;
-        if (a <= 0.01f || !project(viewProj, top, W, H, p)) continue;
-        if (p.x < -50.0f * s || p.x > W + 50.0f * s || p.y < 0.0f || p.y > H) continue;
-        // Tapado pelo relevo? Amostra-se o segmento camara -> topo do poste: se o
-        // terreno passar por cima do segmento em algum ponto, o nome nao aparece
-        // (o poste, com depth test, tambem fica tapado). Amostras em u = (k/N)^2:
-        // mais densas perto da camara, onde uma encosta a 10-40 m tapa muito
-        // (com passos iguais de 3 km / 64 = 47 m, a encosta ao lado escapava).
-        bool hidden = false;
-        const int N = 96;
-        for (int k = 1; k < N && !hidden; ++k) {
-            float u = float(k) / float(N);
-            glm::vec3 q = glm::mix(camPos, top, u * u);
-            hidden = terrain.contains(q.x, q.z) && terrain.surfaceHeightAt(q.x, q.z) > q.y;
-        }
-        if (hidden) continue;
-        std::string text = l->name + " · " + distanceText(glm::length(l->pos - camPos));
-        glm::vec4 r = pillRect(ui, p, 0.0f, -18.0f * s, text, 14);
-        if (!pl.freeAt(r)) r = pillRect(ui, p, 0.0f, -18.0f * s - (r.w - r.y) - 4.0f * s, text, 14);
-        if (!pl.freeAt(r)) continue;
-        pl.used.push_back(r);
-        drawPill(ui, r, text, 14, a);
-    }
 }
 
 // ------------------------------------------------------------------ mapa da pausa

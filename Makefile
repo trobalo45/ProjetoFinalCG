@@ -96,21 +96,18 @@ screenshots: $(TARGET)
 	./$(TARGET) --screenshot-hud docs/fase7_hud_primeira_pessoa.jpg --terrain provisorio --spline catmull --trail assets/trails/default_catmull.txt
 	./$(TARGET) --screenshot-hud docs/fase7_hud_terceira_pessoa.jpg --follow 3720 --speed 30 --view third --terrain provisorio --spline catmull --trail assets/trails/default_catmull.txt
 	./$(TARGET) --screenshot-end docs/fase7_fim_do_trilho.jpg --terrain provisorio --spline catmull --trail assets/trails/default_catmull.txt
-	./$(TARGET) --screenshot-menu docs/fase8_menu.jpg --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --follow 2000 --speed 20 --screenshot docs/fase8_primeira_pessoa.jpg --no-hud --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --follow 7300 --speed 30 --view third --screenshot docs/fase8_terceira_pessoa.jpg --no-hud --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-top docs/fase8_aereo_debug.jpg --debug --no-bike --no-hud --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-top docs/fase8_debug_spline_gpx.jpg --follow 5223 --top-size 80 --debug --no-bike --no-hud --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-hud docs/fase8_hud.jpg --follow 2000 --speed 20 --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-hud docs/fase8_hud_terceira_pessoa.jpg --follow 7300 --speed 30 --view third --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-pause docs/fase8_pausa.jpg --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
-	./$(TARGET) --screenshot-end docs/fase8_fim_do_trilho.jpg --spline catmull --trail assets/trails/real_catmull.txt --no-landmarks
+	./$(TARGET) --screenshot-menu docs/fase8_menu.jpg --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --follow 2000 --speed 20 --screenshot docs/fase8_primeira_pessoa.jpg --no-hud --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --follow 7300 --speed 30 --view third --screenshot docs/fase8_terceira_pessoa.jpg --no-hud --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-top docs/fase8_aereo_debug.jpg --debug --no-bike --no-hud --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-top docs/fase8_debug_spline_gpx.jpg --follow 5223 --top-size 80 --debug --no-bike --no-hud --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-hud docs/fase8_hud.jpg --follow 2000 --speed 20 --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-hud docs/fase8_hud_terceira_pessoa.jpg --follow 7300 --speed 30 --view third --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-pause docs/fase8_pausa.jpg --spline catmull --trail assets/trails/real_catmull.txt
+	./$(TARGET) --screenshot-end docs/fase8_fim_do_trilho.jpg --spline catmull --trail assets/trails/real_catmull.txt
 	./$(TARGET) --screenshot-top docs/fase9_debug_natural_catmull_gpx.jpg --follow 8384 --top-size 50 --debug --no-bike --no-hud
 	./$(TARGET) --screenshot-menu docs/fase9_menu.jpg
-	./$(TARGET) --screenshot-hud docs/fase9_minimapa_pontos.jpg --follow 60 --speed 20
 	./$(TARGET) --screenshot-pause docs/fase9_pausa_pontos.jpg
-	./$(TARGET) --follow 1139 --speed 20 --screenshot docs/fase9_marcador_3d_ubi.jpg --no-hud
-	./$(TARGET) --follow 1139 --speed 20 --view third --screenshot-hud docs/fase9_hud_terceira_pessoa.jpg
 
 clean:
 	rm -rf build $(TARGET)

@@ -41,6 +41,8 @@ public:
     // false no minimapa: a seta e desenhada pelo HUD a cada frame (o FBO pode
     // ser atualizado so a 20 Hz e a seta tem de rodar suave).
     bool drawArrow = true;
+    // false no minimapa (Fase 10): a partida e a chegada so aparecem no mapa da pausa.
+    bool drawEnds = true;
 
 private:
     struct Vertex { glm::vec3 pos; glm::vec4 color; };

@@ -46,9 +46,11 @@ SITES = [
      'nwr["amenity"="place_of_worship"]["name"="Igreja Paroquial de Santa Maria Maior"]({bbox})', ""),
     ("carpinteira", "Ponte da Carpinteira", "ponte pedonal",
      'way["bridge"="yes"]["name"="Ponte Pedonal da Ribeira da Carpinteira"]({bbox})', ""),
+    # O museu tem dois nucleos no OSM (Real Fabrica Veiga e Real Fabrica dos Panos);
+    # pelo nome so, era ambiguo. Escolhido (Fase 10): o da Real Fabrica Veiga.
     ("museu", "Museu de Lanifícios", "museu",
-     'nwr["building"]["name"~"^Museu dos Lanif"]({bbox})',
-     "o museu tem dois nucleos no OSM (Real Fabrica Veiga e Real Fabrica dos Panos)"),
+     'way["building"]["name"~"^Museu dos Lanif"]["alt_name"="Real Fábrica Veiga"]({bbox})',
+     "nucleo da Real Fabrica Veiga (o outro nucleo, Real Fabrica dos Panos, e o way 1421512934)"),
     ("jardim", "Jardim Público", "jardim",
      'nwr["leisure"="park"]["name"="Jardim Público da Covilhã"]({bbox})', ""),
     ("estacao", "Estação da Covilhã", "estação ferroviária",

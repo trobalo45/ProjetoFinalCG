@@ -79,11 +79,15 @@ void TrailMap::draw(GLSLProgram& prog, const glm::mat4& viewProj, const Trail& t
 
     const float w = lineWidthPx * mpp, o = outlinePx * mpp;
     strip(pts, w + 2.0f * o, {kOutline});  // contorno (por baixo)
-    disc(pts.front(), 0.5f * w + 2.5f * o, kOutline);
-    disc(pts.back(), 0.5f * w + 2.5f * o, kOutline);
+    if (drawEnds) {
+        disc(pts.front(), 0.5f * w + 2.5f * o, kOutline);
+        disc(pts.back(), 0.5f * w + 2.5f * o, kOutline);
+    }
     strip(pts, w, cols);
-    disc(pts.front(), 0.5f * w + 1.5f * o, glm::vec4(0.25f, 0.85f, 0.35f, 1.0f));  // inicio
-    disc(pts.back(), 0.5f * w + 1.5f * o, glm::vec4(0.95f, 0.30f, 0.25f, 1.0f));   // fim
+    if (drawEnds) {
+        disc(pts.front(), 0.5f * w + 1.5f * o, glm::vec4(0.25f, 0.85f, 0.35f, 1.0f));  // inicio
+        disc(pts.back(), 0.5f * w + 1.5f * o, glm::vec4(0.95f, 0.30f, 0.25f, 1.0f));   // fim
+    }
 
     // Seta do ciclista: triangulo com a ponta na direcao do movimento.
     glm::vec2 d(riderDir.x, riderDir.z);

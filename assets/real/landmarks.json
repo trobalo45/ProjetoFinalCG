@@ -79,6 +79,24 @@
    ]
   },
   {
+   "id": "museu",
+   "name": "Museu de Lanifícios",
+   "type": "museu",
+   "osm": "way/451867826",
+   "osm_name": "Museu dos Lanificios",
+   "lat": 40.2768937,
+   "lon": -7.5078579,
+   "epsg3763": [
+    53176.4,
+    67766.9
+   ],
+   "local": [
+    1950.4,
+    359.1
+   ],
+   "note": "nucleo da Real Fabrica Veiga (o outro nucleo, Real Fabrica dos Panos, e o way 1421512934)"
+  },
+  {
    "id": "jardim",
    "name": "Jardim Público",
    "type": "jardim",
@@ -169,28 +187,5 @@
    "note": "CHUCB"
   }
  ],
- "skipped": [
-  {
-   "id": "museu",
-   "name": "Museu de Lanifícios",
-   "reason": "ambiguo",
-   "candidates": [
-    {
-     "osm": "way/451867826",
-     "name": "Museu dos Lanificios",
-     "alt_name": "Real Fábrica Veiga",
-     "lat": 40.2768937,
-     "lon": -7.5078579
-    },
-    {
-     "osm": "way/1421512934",
-     "name": "Museu dos Lanifícios",
-     "alt_name": "Real Fábrica dos Panos",
-     "lat": 40.277801,
-     "lon": -7.5083636
-    }
-   ],
-   "note": "o museu tem dois nucleos no OSM (Real Fabrica Veiga e Real Fabrica dos Panos)"
-  }
- ]
+ "skipped": []
 }

@@ -1145,10 +1145,12 @@ Leitura:
 | **Torre** (só bússola) | node 5584336748 (`natural=peak`, `ele=1993`) | (−7015, −4579) | Fora do recorte. É o pico, não o edifício "Torre" (way 319371468). |
 
 **Deixados de fora:**
-- **Museu de Lanifícios**: **ambíguo**. O OSM tem dois "Museu dos Lanifícios", os dois núcleos do museu: way 451867826 (Real Fábrica Veiga) e way 1421512934 (Real Fábrica dos Panos), a ~100 m um do outro. Basta escolher um (mudar o seletor) para entrar.
+- **Museu de Lanifícios**: **ambíguo** na Fase 9. O OSM tem dois "Museu dos Lanifícios", os dois núcleos do museu: way 451867826 (Real Fábrica Veiga) e way 1421512934 (Real Fábrica dos Panos), a ~100 m um do outro. Na Fase 10 escolheu-se o **núcleo da Real Fábrica Veiga** (seletor com `alt_name="Real Fábrica Veiga"`).
 - **Hospital Pêro da Covilhã** (way 358193659): encontrado, mas **fora do recorte**, 148 m a leste do bordo (X = 54 500, o recorte acaba em 54 352). Fica em `outside_crop`.
 
 ### 3. Pontos de referência na app (`src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`)
+> **Fase 10: por opção estética, saíram** os marcadores do minimapa (discos, setas, nomes, e também a Partida e a Chegada), os postes 3D na paisagem e a tecla X. O código foi apagado, não só desligado. **Ficam** os nomes no mapa da pausa (com a atribuição), a Torre na bússola e o subtítulo do menu. O texto abaixo descreve a versão da Fase 9; ver "Fase 10, parte 0".
+
 **Leitura.** `Landmarks::load` lê `assets/real/landmarks.json` com um leitor de JSON mínimo (`Json.{h,cpp}`: objetos, listas, texto com `\uXXXX` → UTF-8, números). O leitor da Fase 8 só sabia ler pares planos `"chave": número`. A altura de cada ponto vem do terreno, como a do trilho. O JSON guarda o centro do recorte, e a app só o usa se for igual ao do terreno carregado: as coordenadas locais não servem para outro recorte. A "Partida" e a "Chegada" vêm do próprio trilho (primeira e última amostra), por isso também existem no terreno provisório.
 
 **Minimapa e bússola** (`Hud::drawMinimap`).
@@ -1184,6 +1186,26 @@ Leitura:
 - `docs/fase9_hud_terceira_pessoa.jpg`;
 - `docs/fase9_pausa_pontos.jpg`;
 - `docs/fase9_marcador_3d_ubi.jpg` (s = 1,1 km: os postes da UBI, da Câmara e de Santa Maria, a 2,3–2,6 km, por cima da neblina).
+
+## Fase 10: árvores e floresta reais (LiDAR)
+
+### 0. Ajuste aos pontos de referência
+Por **opção estética** (o minimapa ficava cheio e os postes na paisagem não convenciam), saíram:
+- os marcadores, setas e nomes dos pontos de referência no **minimapa**. A Partida e a Chegada também saíram: `TrailMap::drawEnds = false` no minimapa, e continuam como discos no mapa da pausa;
+- os **postes 3D** com nome na paisagem (`Landmarks::renderPoles` e `drawLabels3D`, o VBO e o teste de oclusão);
+- a **tecla X** e `--no-landmarks`. O X fica livre e sai do menu e do H, que são gerados da tabela do `Input`.
+
+O código foi **apagado**, não desligado. O `Landmarks` ficou só com a leitura, o mapa da pausa e as etiquetas, e o `Hud` só com `drawCompassMarkers` (a Torre).
+
+**Ficam:**
+- os nomes no **mapa da pausa**, com a atribuição OSM. O enquadramento passa a incluir sempre os pontos;
+- a **Torre** com a distância na bússola;
+- o subtítulo do menu inicial;
+- `tools/osm_landmarks.py` e `landmarks.json`.
+
+O mapa da pausa ganhou o **Museu de Lanifícios**: o núcleo da Real Fábrica Veiga, way 451867826, a 130 m da UBI. O `Placer` do mapa põe os dois nomes sem se sobreporem: verificado em `docs/fase9_pausa_pontos.jpg`, regenerada. O Hospital continua de fora (fora do recorte).
+
+As imagens `docs/fase9_minimapa_pontos.jpg`, `fase9_marcador_3d_ubi.jpg` e `fase9_hud_terceira_pessoa.jpg` ficam como registo da versão da Fase 9. Saíram do `make screenshots`, porque já não se reproduzem.
 
 ---
 
@@ -1275,7 +1297,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
-| Pontos de referência reais (OpenStreetMap): minimapa (setas no bordo), bússola (Torre), mapa da pausa, postes 3D com nome; coordenadas da partida no menu | `src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`, `tools/osm_landmarks.py` | X, `--no-landmarks`, `make landmarks` |
+| Pontos de referência reais (OpenStreetMap): mapa da pausa e Torre na bússola; coordenadas da partida no menu (os marcadores do minimapa e os postes 3D da Fase 9 saíram na Fase 10) | `src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`, `tools/osm_landmarks.py` | Esc (pausa), `make landmarks` |
 | Spline cúbica natural do professor (C2) com comparação à Catmull-Rom | `src/NaturalCubicSpline.{h,cpp}`, `tools/compare_splines.py` | `--spline natural|catmull`, T (verde = a outra) |
 | Terreno e trilho reais (MDT DGT + GPX Wikiloc), com pipelines Python reprodutíveis | `tools/dem_to_heightmap.py`, `tools/gpx_to_trail.py`, `Terrain` (JSON), `Trail::loadReference` | `--terrain real|provisorio`, `make real-terrain`, `make real-trail` |
 | Aspeto do terreno real: relva seca por ruído fBm, rocha triplanar nas encostas | `terrain.frag` (`uRealLook`) | sempre, no terreno real |

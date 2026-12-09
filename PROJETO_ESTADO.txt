@@ -78,7 +78,7 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --screenshot-pause f.jpg, --screenshot-hud f.jpg,
                        --no-hud, --north-up, --minimap-hz x, --bench,
                        --screenshot-end f.jpg, --terrain real|provisorio,
-                       --spline natural|catmull, --no-landmarks,
+                       --spline natural|catmull,
                        --top-size m (zoom do --screenshot-top com --follow),
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
@@ -124,8 +124,9 @@ BikeTrail/
   src/Hud.{h,cpp}         HUD (Fase 7): minimapa + bússola, painel de dados,
                           estatísticas do percurso (Hud::Stats), ...
   src/Font.{h,cpp}        texto: stb_truetype, atlas de glifos por tamanho
-  src/Landmarks.{h,cpp}   pontos de referência (Fase 9): minimapa, bússola,
-                          mapa da pausa, postes 3D com nome
+  src/Landmarks.{h,cpp}   pontos de referência (Fase 9): mapa da pausa e
+                          Torre na bússola (os do minimapa e os postes 3D
+                          saíram na Fase 10, por opção estética)
   src/Json.{h,cpp}        leitor mínimo de JSON (landmarks.json)
   src/Geo.{h,cpp}         EPSG:3763 → lat/lon (inversa da Mercator Transversa)
   src/UI.{h,cpp}          UI 2D: painéis arredondados (SDF), texto, botões
@@ -318,7 +319,6 @@ R          recarregar shaders
 H          ajuda na consola
 I          HUD on/off
 O          minimapa: rumo para cima / norte para cima
-X          pontos de referência (mapas, bússola, postes 3D) on/off
 Esc        menu de pausa / voltar ao jogo (já não sai da app: "Sair" na pausa)
 Enter      menu inicial: Iniciar trilho
 
@@ -371,12 +371,9 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       declive a mudar de cor; perfil a avançar); redimensionar a janela
       com o HUD; chegar ao fim sem loop (painel de resultados, Recomeçar,
       Menu inicial, Enter); FPS no título com e sem HUD (I)
-  [ ] Fase 9: X (mostrar/esconder) no jogo, na pausa e com o HUD
-      escondido; minimapa a rodar em heading-up com as setas e os nomes
-      (devem ficar direitos e sem se sobrepor); a Torre no anel a acompanhar
-      o rumo; postes 3D a aparecer/desaparecer atrás dos montes e ao longe
-      (6,75–9 km); câmara livre (Tab) a voar até à cidade (postes, nomes,
-      minimapa); --spline catmull vs natural a andar (inclinação nas curvas)
+  [ ] Fase 9: a Torre no anel da bússola a acompanhar o rumo (heading-up e
+      north-up); nomes no mapa da pausa; --spline catmull vs natural a andar
+      (inclinação nas curvas)
   [ ] Fase 8: percorrer o trilho real todo (ziguezagues, troço de 36% aos
       7,2 km, colisões A/D nas encostas), T (GPX a magenta vs spline), G
       (escavar), pausa e minimapa com o terreno real, câmara livre até ao
@@ -550,3 +547,8 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              DGT/OSM), postes 3D sem nevoeiro com nome (escondido atrás do
              relevo), partida/chegada; tecla X e --no-landmarks; menu inicial
              com o local, 9,4 km e as coordenadas da partida. Fase 9 concluída.
+09 dez 2026  Fase 10, parte 0: por opção estética, removidos (código apagado) os
+             pontos de referência do minimapa (incl. partida/chegada), os postes
+             3D na paisagem e a tecla X / --no-landmarks. Ficam o mapa da pausa
+             (agora com o Museu de Lanifícios, núcleo da Real Fábrica Veiga), a
+             Torre na bússola e o subtítulo do menu.
