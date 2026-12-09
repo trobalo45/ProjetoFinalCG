@@ -1055,6 +1055,7 @@ Antes das texturas novas: 302 / 287 FPS. Com 5 m/px: 352 / 324 FPS. Muito acima 
 ### Créditos dos dados reais
 - **MDT e MDS** (2 m, LiDAR 2024): **Direção-Geral do Território (DGT)**, Centro de Dados. Dados abertos com a licença **CC BY 4.0**, segundo o webinar LiDAR da DGT de 15/07/2025 e o registo de dados.gov.pt do MDT costeiro. Não foi encontrado um registo específico da coleção MDT-2m, e a licença deve ser confirmada no SNIG antes da entrega. Atribuição: "Direção-Geral do Território".
 - **Trilho**: traçado GPX publicado no Wikiloc por **Francisco Bizarro**. O GPX não vai para o git; só os pontos derivados (`real.txt`, `real_gpx.txt`).
+- **Pontos de referência** (Fase 9): **© OpenStreetMap contributors**, licença **ODbL 1.0**. Extrato em `assets/real/landmarks.json`; a atribuição aparece no mapa da pausa.
 - Pormenores em `assets/real/CREDITOS.txt` (vai para o git).
 
 ### Preparação da Fase 9: vegetação a partir do MDS − MDT
@@ -1124,6 +1125,28 @@ Leitura:
 **O que depende da curva** (verificado com a natural no trilho real): câmara (1.ª e 3.ª pessoa), bordas e colisões (`pointAt(s, d)`), máscara (construída das amostras), minimapa, perfil (9,40 km), estatísticas (fim do trilho: D+ 165 / D− 572) e pausa. Tudo passa pela interface `Spline` e pelas amostras assentes, e nada teve de mudar.
 
 `docs/fase9_debug_natural_catmull_gpx.jpg`: 50 m em s ≈ 8,4 km, onde as duas curvas se afastam mais com os mesmos pontos (1,9 m). `docs/fase9_gpx_limpeza.jpg`: a limpeza do GPX com os controlos da natural.
+
+### 2. Pontos de referência da Covilhã (`tools/osm_landmarks.py`, `make landmarks`)
+**Fonte.** OpenStreetMap pela **Overpass API** (`overpass-api.de`, com o espelho `maps.mail.ru` quando o principal dá 502). © OpenStreetMap contributors, **ODbL**. Cada sítio tem um seletor **preciso**: tags e **nome exato**, procurados no recorte mais 3 km. As tags e os nomes foram escolhidos a ver os dados do OSM à volta da Covilhã.
+- **1 resultado**: o centro do objeto (um nó: a posição; um way ou relation: o `center` do Overpass, o centro da caixa envolvente).
+- **0 ou mais de 1**: o sítio fica **de fora**, com os candidatos registados no JSON (`skipped`). Nenhuma coordenada é escrita à mão.
+
+**Conversão.** WGS84 → EPSG:3763 (pyproj, `always_xy`) → local (`x = X − center_x`, `z = −(Y − center_y)`, como o GPX). Só ficam os que caem **dentro do recorte**. Em `assets/real/landmarks.json` ficam o nome, o tipo, o id OSM, lat/lon, EPSG:3763 e as coordenadas locais.
+
+| Sítio | OSM | Local (x, z) m | Nota |
+|---|---|---|---|
+| UBI (Pólo I) | way 1292154046 "1ª Fase" | (1908, 235) | O OSM não marca um "edifício principal". O Pólo I é a relação 19448357, com 18 edifícios; ficou o **1.º edifício** (1ª Fase, `office=university`, junto ao Museu). |
+| Câmara Municipal | way 152055397 | (2221, −41) | O **Pelourinho** (node 3995961377) fica a **26 m**: é um só ponto. |
+| Igreja de Santa Maria Maior | way 358205103 | (2128, −25) | |
+| Ponte da Carpinteira | way 152382957 (`bridge`, `footway`) | (2363, −606) | |
+| Jardim Público | way 152731765 | (2252, −364) | |
+| Estação da Covilhã | node 8714488387 | (2953, 281) | |
+| Penhas da Saúde | node 1106235544 (`place=village`) | (−1552, −3078) | A 48 m do bordo norte (dentro da zona de desvanecimento). |
+| **Torre** (só bússola) | node 5584336748 (`natural=peak`, `ele=1993`) | (−7015, −4579) | Fora do recorte. É o pico, não o edifício "Torre" (way 319371468). |
+
+**Deixados de fora:**
+- **Museu de Lanifícios**: **ambíguo**. O OSM tem dois "Museu dos Lanifícios", os dois núcleos do museu: way 451867826 (Real Fábrica Veiga) e way 1421512934 (Real Fábrica dos Panos), a ~100 m um do outro. Basta escolher um (mudar o seletor) para entrar.
+- **Hospital Pêro da Covilhã** (way 358193659): encontrado, mas **fora do recorte**, 148 m a leste do bordo (X = 54 500, o recorte acaba em 54 352). Fica em `outside_crop`.
 
 ---
 

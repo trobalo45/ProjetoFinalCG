@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap trail bike real-terrain real-trail compare-splines screenshots
+.PHONY: all run clean heightmap trail bike real-terrain real-trail landmarks compare-splines screenshots
 
 all: $(TARGET)
 
@@ -44,6 +44,10 @@ heightmap:
 # Procura nova de raiz: gen_trail.py assets/heightmaps/provisorio_1025.png -o f.txt
 trail:
 	tools/.venv/bin/python tools/gen_trail.py assets/heightmaps/provisorio_1025.png --refine assets/trails/default_catmull.txt -o assets/trails/default.txt
+
+# Pontos de referencia reais (Fase 9): OpenStreetMap (Overpass) -> assets/real/landmarks.json
+landmarks:
+	tools/.venv/bin/python tools/osm_landmarks.py --out assets/real/landmarks.json
 
 # Catmull-Rom vs spline natural no trilho real (numeros do NOTAS.md, Fase 9)
 compare-splines:

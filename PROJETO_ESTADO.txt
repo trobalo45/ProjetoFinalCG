@@ -142,7 +142,8 @@ BikeTrail/
                           pontos do GPX), escolhidos para a spline natural;
                           *_catmull.txt = os das Fases 2–8 (imagens antigas);
                           real_gpx.txt (traçado limpo, para o debug T)
-  assets/real/            CREDITOS.txt (DGT, Wikiloc); mdt/ e mds/ (folhas
+  assets/real/            CREDITOS.txt (DGT, Wikiloc, OSM), landmarks.json
+                          (pontos de referência do OSM); mdt/ e mds/ (folhas
                           GeoTIFF) e o .gpx ficam FORA do git
   assets/textures/        relva Grass004, terra batida Ground054, relva seca
                           Ground037, rocha Rock051 (ambientCG, todas CC0)
@@ -159,7 +160,8 @@ BikeTrail/
                           (Blender headless: separa a bicicleta em peças),
                           dem_to_heightmap.py (MDT → PNG 16 bits + JSON),
                           gpx_to_trail.py (GPX → pontos de controlo),
-                          compare_splines.py (Catmull-Rom vs natural)
+                          compare_splines.py (Catmull-Rom vs natural),
+                          osm_landmarks.py (OSM/Overpass → landmarks.json)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -340,6 +342,8 @@ FEITO
       MDS − MDT para a Fase 9
   [x] Fase 9, parte 1 — spline natural do professor por omissão, trilhos
       revalidados (sem overshoot/laços), comparação com a Catmull-Rom
+  [x] Fase 9, parte 2 — pontos de referência reais do OSM (7 no recorte +
+      Torre para a bússola; museu ambíguo e hospital fora do recorte)
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -368,7 +372,7 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       bordo (desvanecimento), --terrain provisorio continua igual
 
 PRÓXIMO
-  [ ] Fase 9, partes 2–3 — pontos de referência da Covilhã (OSM)
+  [ ] Fase 9, parte 3 — pontos de referência na app (mapas, bússola, 3D)
   [ ] Depois — vegetação a partir do MDS − MDT (ver NOTAS.md, Fase 8)
 
 
@@ -521,3 +525,9 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              (272, ≤ 2,98 m do GPX); provisório refinado (gen_trail.py
              --refine: 25 pontos, ≤ 20%); pontos antigos em *_catmull.txt;
              debug T desenha a outra spline a verde; tools/compare_splines.py.
+09 dez 2026  Fase 9, parte 2: tools/osm_landmarks.py (Overpass API, seletores por
+             tags e nome exato, sem coordenadas à mão) → assets/real/
+             landmarks.json: UBI Pólo I, Câmara/Pelourinho, Santa Maria Maior,
+             Ponte da Carpinteira, Jardim Público, Estação, Penhas da Saúde; Torre
+             só para a bússola. Museu de Lanifícios (2 núcleos) e Hospital (148 m
+             fora do recorte) de fora. Créditos OSM (ODbL).

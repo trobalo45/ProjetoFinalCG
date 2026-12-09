@@ -1,0 +1,196 @@
+{
+ "source": "OpenStreetMap via Overpass API (tools/osm_landmarks.py)",
+ "license": "(c) OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)",
+ "retrieved": "2026-12-09",
+ "crs": "EPSG:3763; local x = X - center_x, z = -(Y - center_y)",
+ "center": [
+  51226.0,
+  68126.0
+ ],
+ "landmarks": [
+  {
+   "id": "ubi",
+   "name": "UBI (Pólo I)",
+   "type": "universidade",
+   "osm": "way/1292154046",
+   "osm_name": "1ª Fase",
+   "lat": 40.2780122,
+   "lon": -7.5083486,
+   "epsg3763": [
+    53133.8,
+    67890.8
+   ],
+   "local": [
+    1907.8,
+    235.2
+   ],
+   "note": "edificio original do Polo I (1a fase, sede dos servicos); o OSM nao marca um 'edificio principal'"
+  },
+  {
+   "id": "camara",
+   "name": "Câmara Municipal",
+   "type": "centro histórico",
+   "osm": "way/152055397",
+   "osm_name": "Câmara Municipal da Covilhã",
+   "lat": 40.2804829,
+   "lon": -7.5046439,
+   "epsg3763": [
+    53447.0,
+    68167.3
+   ],
+   "local": [
+    2221.0,
+    -41.3
+   ],
+   "note": "Praca do Municipio; o Pelourinho fica a frente (distancia no relatorio do script); Pelourinho da Covilha (node/3995961377) a 26 m"
+  },
+  {
+   "id": "santa_maria",
+   "name": "Igreja de Santa Maria Maior",
+   "type": "igreja",
+   "osm": "way/358205103",
+   "osm_name": "Igreja Paroquial de Santa Maria Maior",
+   "lat": 40.2803381,
+   "lon": -7.5057413,
+   "epsg3763": [
+    53353.7,
+    68150.6
+   ],
+   "local": [
+    2127.7,
+    -24.6
+   ]
+  },
+  {
+   "id": "carpinteira",
+   "name": "Ponte da Carpinteira",
+   "type": "ponte pedonal",
+   "osm": "way/152382957",
+   "osm_name": "Ponte Pedonal da Ribeira da Carpinteira",
+   "lat": 40.2855549,
+   "lon": -7.5029291,
+   "epsg3763": [
+    53588.8,
+    68731.6
+   ],
+   "local": [
+    2362.8,
+    -605.6
+   ]
+  },
+  {
+   "id": "jardim",
+   "name": "Jardim Público",
+   "type": "jardim",
+   "osm": "way/152731765",
+   "osm_name": "Jardim Público da Covilhã",
+   "lat": 40.2833877,
+   "lon": -7.5042487,
+   "epsg3763": [
+    53478.3,
+    68490.1
+   ],
+   "local": [
+    2252.3,
+    -364.1
+   ]
+  },
+  {
+   "id": "estacao",
+   "name": "Estação da Covilhã",
+   "type": "estação ferroviária",
+   "osm": "node/8714488387",
+   "osm_name": "Covilhã",
+   "lat": 40.2775366,
+   "lon": -7.4960627,
+   "epsg3763": [
+    54179.1,
+    67845.4
+   ],
+   "local": [
+    2953.1,
+    280.6
+   ]
+  },
+  {
+   "id": "penhas",
+   "name": "Penhas da Saúde",
+   "type": "aldeia",
+   "osm": "node/1106235544",
+   "osm_name": "Penhas da Saúde",
+   "lat": 40.308064,
+   "lon": -7.5487713,
+   "epsg3763": [
+    49674.0,
+    71204.3
+   ],
+   "local": [
+    -1552.0,
+    -3078.3
+   ]
+  }
+ ],
+ "compass": [
+  {
+   "id": "torre",
+   "name": "Torre",
+   "type": "ponto mais alto (1993 m)",
+   "osm": "node/5584336748",
+   "osm_name": "Estrela",
+   "lat": 40.3218828,
+   "lon": -7.6129261,
+   "epsg3763": [
+    44211.2,
+    72704.8
+   ],
+   "local": [
+    -7014.8,
+    -4578.8
+   ]
+  }
+ ],
+ "outside_crop": [
+  {
+   "id": "hospital",
+   "name": "Hospital Pêro da Covilhã",
+   "type": "hospital",
+   "osm": "way/358193659",
+   "osm_name": "Hospital Pêro da Covilhã",
+   "lat": 40.2665694,
+   "lon": -7.4923933,
+   "epsg3763": [
+    54500.0,
+    66629.8
+   ],
+   "local": [
+    3274.0,
+    1496.2
+   ],
+   "note": "CHUCB"
+  }
+ ],
+ "skipped": [
+  {
+   "id": "museu",
+   "name": "Museu de Lanifícios",
+   "reason": "ambiguo",
+   "candidates": [
+    {
+     "osm": "way/451867826",
+     "name": "Museu dos Lanificios",
+     "alt_name": "Real Fábrica Veiga",
+     "lat": 40.2768937,
+     "lon": -7.5078579
+    },
+    {
+     "osm": "way/1421512934",
+     "name": "Museu dos Lanifícios",
+     "alt_name": "Real Fábrica dos Panos",
+     "lat": 40.277801,
+     "lon": -7.5083636
+    }
+   ],
+   "note": "o museu tem dois nucleos no OSM (Real Fabrica Veiga e Real Fabrica dos Panos)"
+  }
+ ]
+}

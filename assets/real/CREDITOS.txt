@@ -1,5 +1,5 @@
-Dados reais do BikeTrail (Fase 8)
-=================================
+Dados reais do BikeTrail (Fases 8 e 9)
+======================================
 
 Terreno: MDT (Modelo Digital do Terreno) LiDAR de 2 m
   Direcao-Geral do Territorio (DGT), Centro de Dados: https://cdd.dgterritorio.gov.pt/dgt-fe
@@ -28,3 +28,10 @@ Trilho: "Covilha - Agua Alta", de Francisco Bizarro, no Wikiloc
   assets/trails/real_gpx.txt, o tracado limpo para debug), gerado por
   tools/gpx_to_trail.py: projecao para EPSG:3763, remocao de 2 idas e voltas e do
   emaranhado final, suavizacao ligeira; a altitude e a do MDT, nao a do GPS.
+
+Pontos de referencia (Fase 9): (c) OpenStreetMap contributors
+  Licenca: Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright
+  Obtidos pela Overpass API por tools/osm_landmarks.py (seletores por tags e nome
+  exato; ids OSM guardados). Vai para o git so o extrato: assets/real/landmarks.json
+  (nome, tipo, id OSM, lat/lon, EPSG:3763 e coordenadas locais). Atribuicao mostrada
+  na app (mapa da pausa): "(c) OpenStreetMap contributors (ODbL)".
