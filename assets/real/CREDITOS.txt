@@ -1,0 +1,30 @@
+Dados reais do BikeTrail (Fase 8)
+=================================
+
+Terreno: MDT (Modelo Digital do Terreno) LiDAR de 2 m
+  Direcao-Geral do Territorio (DGT), Centro de Dados: https://cdd.dgterritorio.gov.pt/dgt-fe
+  80 folhas de 1x1 km de 2024 (MDT-2m-XXXYYY-..._v01.tif), EPSG:3763 (ETRS89/PT-TM06).
+  Licenca: Creative Commons Atribuicao 4.0 (CC BY 4.0). A DGT indica que os dados
+  LiDAR de Portugal continental sao dados abertos, de acesso publico sem restricoes,
+  com licenca CC BY 4.0 (webinar LiDAR da DGT, 15 jul 2025:
+  https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-artigos/Apresentacoes/2025/5-Webinar_LiDAR_15jul2025.pdf;
+  o catalogo dados.gov.pt indica o mesmo para outros MDT de 2 m da DGT). A confirmar
+  nos metadados da colecao MDT-2m no SNIG/Centro de Dados.
+  Atribuicao: "Modelo Digital do Terreno LiDAR 2 m - Direcao-Geral do Territorio (2024)".
+  Alteracoes: mosaico, recorte de 6,25 x 6,25 km a volta do trilho, reamostragem para
+  4 m (media), preenchimento de 0,012% de nodata e conversao para PNG de 16 bits
+  (assets/heightmaps/real.png + real.json), por tools/dem_to_heightmap.py.
+  As folhas originais (assets/real/mdt/) nao vao para o git.
+
+Vegetacao (Fase 9): MDS (Modelo Digital de Superficie) LiDAR de 2 m
+  Mesma fonte, licenca e nomenclatura (MDS-2m-XXXYYY), 35 folhas de 2024.
+  As folhas originais (assets/real/mds/) nao vao para o git.
+
+Trilho: "Covilha - Agua Alta", de Francisco Bizarro, no Wikiloc
+  https://pt.wikiloc.com/trilhas-mountain-bike/covilha-agua-alta-69653331
+  (autor: https://www.wikiloc.com/wikiloc/user.do?id=5823628)
+  O GPX original (assets/real/covilha-agua-alta.gpx) NAO vai para o git: e de outro
+  autor. Vai so o resultado convertido (assets/trails/real.txt, pontos de controlo, e
+  assets/trails/real_gpx.txt, o tracado limpo para debug), gerado por
+  tools/gpx_to_trail.py: projecao para EPSG:3763, remocao de 2 idas e voltas e do
+  emaranhado final, suavizacao ligeira; a altitude e a do MDT, nao a do GPS.

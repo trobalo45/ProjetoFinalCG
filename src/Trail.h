@@ -82,6 +82,10 @@ public:
     // Meia largura das bordas desenhadas no debug (= limite das colisoes).
     // Reconstroi a geometria de debug so se mudar.
     void setDebugEdgeHalfWidth(float halfWidth);
+    // Tracado de referencia so para o debug (T), desenhado a magenta: o GPX
+    // limpo (Fase 8, assets/trails/real_gpx.txt), para comparar com a spline.
+    // Mesmo formato "x z"; a altura vem do terreno. Devolve false se nao existir.
+    bool loadReference(const std::string& path);
     void printStats() const;
 
     // ---- Consultas para a camara (Fase 3) ----
@@ -129,6 +133,8 @@ private:
     // Debug: um VBO com [pontos de controlo | curva P(t) no ar | trilho assente]
     GLuint debugVao_ = 0, debugVbo_ = 0;
     GLsizei nCtrl_ = 0, nCurve_ = 0, nDraped_ = 0, nEdge_ = 0;  // + 2 bordas de nEdge_ pontos
+    std::vector<glm::vec2> reference_;  // tracado de referencia (x, z)
+    GLsizei nRef_ = 0;                  // no fim do VBO de debug
     float edgeHalfWidth_ = 1.0f;
     mutable GLuint markerVao_ = 0, markerVbo_ = 0;  // 1 vertice: o ciclista (criado no 1.o render)
 };

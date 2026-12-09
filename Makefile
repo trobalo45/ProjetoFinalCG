@@ -46,6 +46,10 @@ trail:
 real-terrain:
 	tools/.venv/bin/python tools/dem_to_heightmap.py --res 4 --gpx assets/real/covilha-agua-alta.gpx --out assets/heightmaps/real
 
+# Trilho real (Fase 8): GPX -> pontos de controlo (assets/trails/real.txt) + tracado limpo (debug).
+real-trail:
+	tools/.venv/bin/python tools/gpx_to_trail.py assets/real/covilha-agua-alta.gpx --terrain assets/heightmaps/real --out assets/trails/real --debug-image docs/fase8_gpx_limpeza.jpg
+
 # Separa o modelo da bicicleta em pecas (.obj + bike_rig.txt + texturas) e faz o
 # render de verificacao (docs/fase5_pecas_*.jpg). Precisa do Blender (brew install --cask blender).
 bike:

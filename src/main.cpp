@@ -24,7 +24,8 @@
  *   --minimap-hz x             atualizacoes do minimapa por segundo (0 = todos os frames)
  *   --bench                    mede os FPS com e sem minimapa (sem vsync) e sai
  *   --size LxA                 tamanho da janela em pontos (por omissao 1280x800)
- *   --screenshot-top f.png     vista aerea com o trilho todo
+ *   --screenshot-top f.png     vista aerea com o trilho todo (com --follow m: zoom nesse
+ *                              ponto, --top-size metros de lado, por omissao 300)
  *   --screenshot-ground f.png  ao nivel do chao, perto do trilho
  *   --mode mask|ribbon|both    tecnica de desenho do trilho (como a tecla M)
  *   --debug                    pontos de controlo e curvas (como a tecla T)
@@ -239,6 +240,7 @@ int main(int argc, char** argv) {
     bool showBike = true, thirdPerson = false, noLivery = false;
     int winW = 1280, winH = 800;
     float transitionAt = 0.5f;  // --transition-at
+    float topSize = 300.0f;     // --top-size
     bool showHud = true, northUp = false, bench = false;
     float minimapHz = 20.0f;
     for (int i = 1; i < argc; ++i) {
@@ -263,6 +265,7 @@ int main(int argc, char** argv) {
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
         else if (a == "--no-livery") noLivery = true;
+        else if (a == "--top-size" && hasNext) topSize = std::stof(argv[++i]);
         else if (a == "--transition-at" && hasNext) transitionAt = std::stof(argv[++i]);
         else if (a == "--size" && hasNext) std::sscanf(argv[++i], "%dx%d", &winW, &winH);
         else if (a == "--mode" && hasNext) {
@@ -346,6 +349,16 @@ int main(int argc, char** argv) {
         Trail trail;
         if (!trail.load(trailPath, terrain)) return 1;
         trail.printStats();
+        // Tracado de referencia para o debug (T): <trilho>_gpx.txt, se existir.
+        const std::string refPath = trailPath.substr(0, trailPath.find_last_of('.')) + "_gpx.txt";
+        if (trail.loadReference(refPath)) std::printf("Debug (T): tracado do GPX em %s (magenta)\n", refPath.c_str());
+        // Validacao do terreno real: altitude do inicio do trilho e a sua
+        // posicao em EPSG:3763 (compara-se com o MDT lido diretamente do GeoTIFF).
+        if (cfg.georeferenced) {
+            glm::vec3 p0 = trail.pointAt(0.0f);
+            std::printf("Inicio do trilho: local (%.1f, %.1f) = EPSG:3763 (%.1f, %.1f), altitude %.2f m\n", p0.x, p0.z,
+                        cfg.centerX + p0.x, cfg.centerY - p0.z, p0.y);
+        }
 
         TrailMask mask;
         mask.build(trail, terrain, kMaskResolution, kMaskMaxDist);
@@ -391,7 +404,8 @@ int main(int argc, char** argv) {
         profile.build(trail);
         // Vista do trilho escolhida com V (1a / 3a pessoa); o Tab volta a ela.
         CameraMode trailView = thirdPerson && bike.loaded() ? CameraMode::ThirdPerson : CameraMode::FollowTrail;
-        if (shot == Shot::None || shot == Shot::Hud || shot == Shot::End || followAt >= 0.0f)
+        // (Com --screenshot-top o --follow so diz onde fazer zoom: a camara fica livre.)
+        if (shot == Shot::None || shot == Shot::Hud || shot == Shot::End || (followAt >= 0.0f && shot != Shot::Top))
             camera.setMode(trailView);
 
         // Estado inicial: o menu (make run). Os screenshots "de jogo" e o
@@ -462,6 +476,12 @@ int main(int argc, char** argv) {
             glm::vec3 c = 0.5f * (lo + hi);
             float aspect = float(Input::framebufferWidth()) / float(Input::framebufferHeight());
             float half = 0.5f * 1.15f * std::max(hi.z - lo.z, (hi.x - lo.x) / aspect);
+            if (followAt >= 0.0f) {  // zoom num troco (debug: spline vs GPX)
+                c = trail.pointAt(std::min(followAt, trail.length()));
+                half = 0.5f * topSize;
+                lo.y = c.y - 50.0f;
+                hi.y = c.y + 50.0f;
+            }
             float H = half / std::tan(glm::radians(camera.fovDeg * 0.5f));
             camera.setPosition(glm::vec3(c.x, hi.y + H, c.z + 0.02f * H));
             camera.lookAt(glm::vec3(c.x, lo.y, c.z));

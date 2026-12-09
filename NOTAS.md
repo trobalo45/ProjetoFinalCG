@@ -975,6 +975,40 @@ A velocidade aparece em grande (km/h, inteiro, atualizada a cada frame) e o **de
 
 As duas resoluções ficam muito acima dos 60 FPS. Escolheu-se 4 m porque custa só +0,4 ms por frame e dá o dobro dos vértices por baixo de um trilho de 2 m, o que melhora os declives, o assentamento e o "escavar". Como não há frustum culling, os 4,9 M triângulos passam pelo vertex shader em todos os frames, e o bench já é o pior caso. **Não foi preciso culling por blocos nem LOD**; o minimapa continua a desenhar só a região por baixo dele (81 608 triângulos).
 
+### 2. Pipeline GPX → pontos de controlo (`tools/gpx_to_trail.py`, `make real-trail`)
+**Trilho**: "Covilhã – Água Alta", de **Francisco Bizarro**, no Wikiloc (https://pt.wikiloc.com/trilhas-mountain-bike/covilha-agua-alta-69653331). O GPX tem 1455 pontos e 9,86 km em 2D. Não vai para o git, porque é de outro autor; vão só os resultados convertidos.
+
+**Conversão**: WGS84 → EPSG:3763 (`pyproj`) → coordenadas locais do terreno, com o centro lido do JSON do heightmap (`x = X − 51 226`, `z = −(Y − 68 126)`).
+
+**Limpeza** (`docs/fase8_gpx_limpeza.jpg`: o GPX a cinzento e o limpo a azul):
+- **a) Pontos a menos de 2 m do anterior**: 0. O Wikiloc já tinha reamostrado o GPX (espaçamento mínimo de 4,96 m; mediana de 6,3 m).
+- **b) Idas e voltas**: se o traçado volta a passar a menos de 6 m de um ponto depois de andar 15–150 m, o que fica entre os dois é um desvio e sai. Encontrou **2 idas e voltas reais**: nos pontos 953–971 (147 m: o ciclista foi a um beco e voltou, com paragens de até 141 s) e 1257–1263 (36 m: outro beco). Encontrou também 2 dentro do emaranhado final. A regra não apanhou nenhuma curva de verdade: em todo o percurso só estes 3 sítios voltam a passar perto de si próprios.
+- **c) Emaranhado final**: a parte final em que **pelo menos metade das viragens passa de 60°**, a partir da primeira viragem forte. Cortado a partir do ponto **1440** (15 pontos). Até ao 1439 nenhuma viragem passa de 32°. Depois de uma paragem de 98 s, 9 das 14 viragens restantes têm entre 79° e 179°: é o GPS a vaguear com o ciclista parado.
+- **d) Suavização ligeira**: gaussiana ao longo do comprimento de arco (σ = 3 m, amostras de 1 m, pontas fixas). Desloca o traçado em média **8 cm** e no máximo 2,2 m, numa curva apertada. Com σ = 3 m, uma curva de raio R é encurtada ~σ²/(2R): 0,45 m numa curva de 10 m. Não corta curvas reais.
+- O traçado limpo tem 9,37 km (2D) e é reamostrado a 2 m (`assets/trails/real_gpx.txt`, 4685 pontos, para o debug).
+
+**A altura vem do terreno, não do GPX**: a altitude do GPS é a coordenada menos precisa (a geometria dos satélites é pior na vertical), e este GPX mostra porquê. Comparada com o MDT (lido do GeoTIFF nos pontos do GPX):
+- até ao ponto 1008, a diferença GPS − MDT tem mediana de **−2,2 m** (p5 −6,7, p95 +1,2);
+- no ponto 1009 o GPS dá um **degrau de +104 m** que nunca é corrigido: daí até ao fim, a diferença tem mediana de **+106,8 m**.
+
+Por isso, o fim do trilho está a **630 m** (MDT) e não nos 738 m do GPX (os "1090 → 737 m" do Wikiloc trazem o erro). A concordância de ~2 m antes do degrau valida também a projeção e o MDT, porque são duas fontes independentes. No BikeTrail, a altura do trilho é sempre a da superfície do terreno (`Terrain::surfaceHeightAt`), por isso o trilho real assenta no MDT como o provisório.
+
+**Pontos de controlo**: primeiro **Douglas-Peucker** (ε = 2 m) sobre o traçado limpo. Depois, enquanto a spline se afastar mais de **3 m** do traçado, acrescenta-se, em cada troço com erro, o ponto do traçado mais afastado. A spline é a **mesma da app**: Catmull-Rom centrípeta 3D, com a altura do terreno nos pontos de controlo (`gen_trail.catmull_rom_centripetal`), porque a altura entra nos nós (α = 0,5) e muda ligeiramente a forma em planta. O erro mede-se **nos dois sentidos**: traçado→spline, mas também spline→traçado. Na primeira versão só se media o primeiro sentido, e a spline chegava a passar 3,03 m ao lado do traçado numa curva.
+
+| resultado | valor |
+|---|---|
+| pontos de controlo | **241** (DP + 2 iterações) |
+| desvio traçado → spline | médio **0,57 m**, p99 2,53 m, **máximo 2,82 m** (em s ≈ 5,2 km) |
+| desvio spline → traçado | médio 0,72 m, máximo 2,95 m |
+| comprimento (assente) | **9,41 km** (spline 9,39 km) |
+| D+ / D− | **160 m / 568 m** |
+| altitude | 631 … 1092 m |
+| declive (janela de 10 m) | mediana 5,0%, p95 19,1%, p99 25,3%; acima de 25% em 1,1% do trilho; **máximo 36,7%** (aos 7,2 km) |
+
+A app (`Trail::printStats`) dá exatamente os mesmos números (9,41 km, D+ 160, D− 568, 36,7% aos 7,22 km), o que confirma que o Python e o C++ usam a mesma curva e o mesmo assentamento. O máximo de 36,7% (numa janela de 10 m) fica a meio de um troço íngreme e contínuo: entre os 7165 e os 7223 m o trilho desce 15,9 m em 58 m (27% em média). Nesse sítio, o declive **lateral** do terreno também é ~29%, por isso parte do valor pode vir de 2–3 m de erro lateral do GPS (o traçado a cortar a encosta na diagonal). Não há forma de o confirmar só com o MDT. Ao todo, só 1,1% do trilho passa de 25%, em 11 troços de 10–30 m.
+
+**Debug (T)**: a app carrega `<trilho>_gpx.txt`, se existir (`Trail::loadReference`), e desenha-o a **magenta** sobre o trilho assente (vermelho), para se ver a spline contra o GPX. Com ~240 pontos de controlo, os discos de 14 px tapavam as curvas, por isso o tamanho desce com a raiz do número de pontos (até 6 px). `--screenshot-top f.jpg --follow s --top-size m` faz zoom num troço, e o script indica onde está o desvio máximo: `docs/fase8_debug_spline_gpx.jpg` (80 m de lado, no ponto de 2,8 m).
+
 ---
 
 ## Checklist do enunciado

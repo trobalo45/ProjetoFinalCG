@@ -18,6 +18,20 @@ Trail::~Trail() {
 }
 
 // ------------------------------------------------------------------ carregar
+bool Trail::loadReference(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) return false;
+    reference_.clear();
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream ss(line.substr(0, line.find('#')));
+        float x, z;
+        if (ss >> x >> z) reference_.emplace_back(x, z);
+    }
+    if (debugVao_) buildDebugGeometry();
+    return !reference_.empty();
+}
+
 bool Trail::load(const std::string& path, const Terrain& terrain, const std::string& splineKind) {
     std::ifstream in(path);
     if (!in) {
@@ -177,6 +191,11 @@ void Trail::buildDebugGeometry() {
     for (float side : {-1.0f, 1.0f})
         for (GLsizei i = 0; i < nEdge_; ++i)
             v.push_back(pointAt(L * float(i) / float(nEdge_ - 1), side * edgeHalfWidth_) + glm::vec3(0, 0.05f, 0));
+    // Tracado de referencia (GPX limpo), assente como o trilho e 1 m acima
+    // (a mesma altura da curva vermelha, para as duas se compararem em planta).
+    nRef_ = GLsizei(reference_.size());
+    for (const glm::vec2& p : reference_)
+        v.push_back(glm::vec3(p.x, terrain_->surfaceHeightAt(p.x, p.y) + 1.0f, p.y));
 
     if (!debugVao_) {
         glGenVertexArrays(1, &debugVao_);
@@ -212,10 +231,17 @@ void Trail::renderDebug(GLSLProgram& prog, const glm::mat4& viewProj, float pixe
     prog.setUniform("uColor", glm::vec3(0.1f, 0.95f, 1.0f));
     glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_, nEdge_);
     glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_ + nEdge_, nEdge_);
+    if (nRef_ > 1) {  // GPX limpo (magenta), por cima do trilho assente (vermelho)
+        prog.setUniform("uColor", glm::vec3(1.0f, 0.2f, 0.95f));
+        glDrawArrays(GL_LINE_STRIP, nCtrl_ + nCurve_ + nDraped_ + 2 * nEdge_, nRef_);
+    }
     // Pontos de controlo: GL_POINTS grandes e redondos (o tamanho e em pixeis do
     // framebuffer, por isso escala com o Retina).
     prog.setUniform("uRound", true);
-    prog.setUniform("uPointSize", 14.0f * pixelScale);
+    // Com muitos pontos (trilho real: ~240) os discos de 14 px tapavam as curvas:
+    // o tamanho desce com a raiz do numero de pontos (14 px ate 30 pontos, minimo 6).
+    prog.setUniform("uPointSize", std::clamp(14.0f * std::sqrt(30.0f / float(std::max(nCtrl_, 1))), 6.0f, 14.0f) *
+                                      pixelScale);
     prog.setUniform("uColor", glm::vec3(0.1f, 0.5f, 1.0f));
     glDrawArrays(GL_POINTS, 0, nCtrl_);
     glBindVertexArray(0);

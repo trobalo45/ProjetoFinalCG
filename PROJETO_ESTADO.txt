@@ -454,3 +454,8 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 09 dez 2026  Fase 8, parte 1: tools/dem_to_heightmap.py (MDT da DGT → PNG 16
              bits + JSON, recorte de 6,25 km a 4 m/px) e leitura da escala do
              JSON na app (TerrainConfig::loadJson).
+09 dez 2026  Fase 8, parte 2: tools/gpx_to_trail.py (GPX do Wikiloc → EPSG:3763
+             → local; limpeza de 2 idas e voltas e do emaranhado final;
+             altura do MDT; 241 pontos de controlo a ≤ 2,82 m do GPX);
+             assets/trails/real.txt + real_gpx.txt (desenhado com T);
+             créditos em assets/real/CREDITOS.txt.
