@@ -62,27 +62,36 @@ bike:
 #   As fases 1-4 levam --no-bike (eram sem bicicleta) e as 1-5 --no-hud (o HUD e da fase 7). Nota: regenerar as fases 1-3 inclui a skybox
 #   (os JPG em docs/ sao os originais de cada fase).
 screenshots: $(TARGET)
-	./$(TARGET) --screenshot docs/fase1_terreno.jpg --no-bike --no-hud
-	./$(TARGET) --screenshot-top docs/fase2_aereo.jpg --debug --no-bike --no-hud
-	./$(TARGET) --screenshot-ground docs/fase2_chao.jpg --no-bike --no-hud
-	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.jpg --mode ribbon --no-bike --no-hud
-	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.jpg --mode both --no-bike --no-hud
-	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.jpg --no-bike --no-hud
-	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.jpg --no-bike --no-hud
-	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.jpg --no-bike --no-hud
-	./$(TARGET) --follow 3572 --screenshot docs/fase4_skybox.jpg --no-bike --no-hud
-	./$(TARGET) --follow 3572 --no-sky --screenshot docs/fase4_sem_skybox.jpg --no-bike --no-hud
-	./$(TARGET) --screenshot docs/fase4_skybox_livre.jpg --no-bike --no-hud
-	./$(TARGET) --screenshot docs/fase4_sem_skybox_livre.jpg --no-sky --no-bike --no-hud
-	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg --no-bike --no-hud
-	./$(TARGET) --follow 3572 --speed 20 --screenshot docs/fase5_primeira_pessoa.jpg --no-hud
-	./$(TARGET) --follow 3720 --speed 30 --view third --screenshot docs/fase5_terceira_pessoa_curva.jpg --no-hud
-	./$(TARGET) --screenshot-menu docs/fase6_menu.jpg
-	./$(TARGET) --screenshot-transition docs/fase6_transicao.jpg
-	./$(TARGET) --screenshot-pause docs/fase6_pausa.jpg
-	./$(TARGET) --screenshot-hud docs/fase7_hud_primeira_pessoa.jpg
-	./$(TARGET) --screenshot-hud docs/fase7_hud_terceira_pessoa.jpg --follow 3720 --speed 30 --view third
-	./$(TARGET) --screenshot-end docs/fase7_fim_do_trilho.jpg
+	./$(TARGET) --screenshot docs/fase1_terreno.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot-top docs/fase2_aereo.jpg --debug --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot-ground docs/fase2_chao.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot-ground docs/fase2_chao_fita.jpg --mode ribbon --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot-ground docs/fase2_chao_ambas.jpg --mode both --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 0 --screenshot docs/fase3_inicio.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3572 --screenshot docs/fase3_meio.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3670 --screenshot docs/fase3_curva.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3572 --screenshot docs/fase4_skybox.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3572 --no-sky --screenshot docs/fase4_sem_skybox.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot docs/fase4_skybox_livre.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --screenshot docs/fase4_sem_skybox_livre.jpg --no-sky --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3640 --lateral 0.6 --debug --screenshot docs/fase4_debug_bordas.jpg --no-bike --no-hud --terrain provisorio
+	./$(TARGET) --follow 3572 --speed 20 --screenshot docs/fase5_primeira_pessoa.jpg --no-hud --terrain provisorio
+	./$(TARGET) --follow 3720 --speed 30 --view third --screenshot docs/fase5_terceira_pessoa_curva.jpg --no-hud --terrain provisorio
+	./$(TARGET) --screenshot-menu docs/fase6_menu.jpg --terrain provisorio
+	./$(TARGET) --screenshot-transition docs/fase6_transicao.jpg --terrain provisorio
+	./$(TARGET) --screenshot-pause docs/fase6_pausa.jpg --terrain provisorio
+	./$(TARGET) --screenshot-hud docs/fase7_hud_primeira_pessoa.jpg --terrain provisorio
+	./$(TARGET) --screenshot-hud docs/fase7_hud_terceira_pessoa.jpg --follow 3720 --speed 30 --view third --terrain provisorio
+	./$(TARGET) --screenshot-end docs/fase7_fim_do_trilho.jpg --terrain provisorio
+	./$(TARGET) --screenshot-menu docs/fase8_menu.jpg
+	./$(TARGET) --follow 2000 --speed 20 --screenshot docs/fase8_primeira_pessoa.jpg --no-hud
+	./$(TARGET) --follow 7300 --speed 30 --view third --screenshot docs/fase8_terceira_pessoa.jpg --no-hud
+	./$(TARGET) --screenshot-top docs/fase8_aereo_debug.jpg --debug --no-bike --no-hud
+	./$(TARGET) --screenshot-top docs/fase8_debug_spline_gpx.jpg --follow 5223 --top-size 80 --debug --no-bike --no-hud
+	./$(TARGET) --screenshot-hud docs/fase8_hud.jpg --follow 2000 --speed 20
+	./$(TARGET) --screenshot-hud docs/fase8_hud_terceira_pessoa.jpg --follow 7300 --speed 30 --view third
+	./$(TARGET) --screenshot-pause docs/fase8_pausa.jpg
+	./$(TARGET) --screenshot-end docs/fase8_fim_do_trilho.jpg
 
 clean:
 	rm -rf build $(TARGET)

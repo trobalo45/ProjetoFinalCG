@@ -1009,6 +1009,60 @@ A app (`Trail::printStats`) dá exatamente os mesmos números (9,41 km, D+ 160, 
 
 **Debug (T)**: a app carrega `<trilho>_gpx.txt`, se existir (`Trail::loadReference`), e desenha-o a **magenta** sobre o trilho assente (vermelho), para se ver a spline contra o GPX. Com ~240 pontos de controlo, os discos de 14 px tapavam as curvas, por isso o tamanho desce com a raiz do número de pontos (até 6 px). `--screenshot-top f.jpg --follow s --top-size m` faz zoom num troço, e o script indica onde está o desvio máximo: `docs/fase8_debug_spline_gpx.jpg` (80 m de lado, no ponto de 2,8 m).
 
+### 3. Na app: terreno real por omissão e ajustes
+**Escolha do conjunto.** `--terrain real|provisorio` (por omissão **real**) escolhe o par heightmap + trilho (`real.png` + `real.txt`, ou `provisorio_1025.png` + `default.txt`). Um heightmap dado como argumento ou `--trail` sobrepõem-se. A escala vem do `<heightmap>.json` quando existe (4 m/px, 436,9…1593,2 m); sem JSON ficam os valores da Fase 1 (10 m/px, 0…1000 m). As linhas da Fase 1–7 do `make screenshots` passaram a ter `--terrain provisorio`, para as imagens antigas continuarem reprodutíveis.
+
+**O que depende do tamanho e do relevo** (verificado com o terreno real, 6,25 km de lado e 1156 m de desnível):
+| Sistema | Como se adapta | Verificação |
+|---|---|---|
+| Máscara do trilho | 8192² sobre 6,25 km = **0,76 m/texel** (era 1,25 m no provisório de 10,2 km) | trilho nítido em `fase8_primeira_pessoa.jpg` |
+| Minimapa | lado fixo de 760 m à volta do ciclista; `renderRegion` desenha só as linhas da malha dessa zona (81 608 triângulos de 4,9 M) | `fase8_hud.jpg` (ziguezagues visíveis) |
+| Perfil / painel / fim | calculados do trilho assente (631–1092 m, 9,39 km, D+ 160 / D− 568) | `fase8_hud.jpg`, `fase8_fim_do_trilho.jpg` |
+| Vista da pausa | enquadra a caixa do trilho (já era assim) | `fase8_pausa.jpg` |
+| Menu e transição | partem da pose da câmara no início do trilho real | `fase8_menu.jpg`, `make run` |
+| Desvanecimento no bordo | **até 1,5 km, mas no máximo 80% da distância do trilho ao bordo**. O trilho real passa a 584 m do bordo sul e 1,5 km apagava o próprio trilho; fica 467 m. No provisório o trilho está a 1890 m e continua 1,5 km | consola: `Desvanecimento no bordo: …` |
+| Colisões, câmara, bicicleta | já dependiam só da spline e de `surfaceHeightAt` | trilho percorrido sem saltos |
+
+**Aspeto do terreno real** (`terrain.frag`, ligado quando o JSON é georreferenciado: `uRealLook`). A Serra da Estrela entre 600 e 1100 m (vertente da Covilhã) é sobretudo prado/pasto, com manchas de relva seca e afloramentos de xisto/granito nas encostas íngremes:
+- **Relva seca** (ambientCG **Ground037**, CC0, 1K) misturada com a verde por manchas de **ruído fBm** (ruído de valor, 3 oitavas, ~150 m) com um pequeno viés para a altitude e para as encostas viradas ao sol. A textura é amostrada a 2 escalas (8 m e ~35 m, com desvio): com uma só, ao longe via-se a repetição como riscas.
+- **Rocha** (ambientCG **Rock051**, CC0, 1K) acima de ~35–45° (`smoothstep(0.82, 0.70, N.y)`), com projeção **triplanar** (pesos |N|⁴): numa encosta íngreme a projeção de cima esticava a textura.
+- A rocha só é amostrada onde o peso > 0,001. As 3 leituras do triplanar em todo o ecrã custavam ~1 ms (287 → 190 FPS com HUD). Com o `if`, 234 FPS.
+- No provisório `uRealLook` fica desligado: as fases anteriores ficam iguais.
+
+**Escavar (G) no terreno real.** Com píxeis de 4 m (em vez de 10 m), o perfil escavado aproxima-se mais do traçado:
+| Terreno | D+ / D− antes → depois de G | Declive máx. |
+|---|---|---|
+| Real (4 m/px) | 160 / 568 → 167 / 575 m | 36,7% → **36,4%** |
+| Provisório (10 m/px) | 49 / 49 → 55 / 55 m | 19,0% → 21,2% |
+
+No real o escavar suaviza os picos de declive (o máximo desce). No provisório, com células de 10 m, o escavar cria degraus e o máximo sobe.
+
+**FPS** (`./biketrail --bench`, 2560×1600 Retina, MSAA 4×, Apple M5, bicicleta ligada, terreno real 1563² = 4,88 M triângulos):
+| Configuração | Frame | FPS |
+|---|---|---|
+| sem HUD | 3,75 ms | **266** |
+| HUD, minimapa a 20 Hz, só a região (o normal) | 4,28 ms | **234** |
+| HUD, minimapa todos os frames, só a região | 4,78 ms | 209 |
+| HUD, minimapa todos os frames, terreno inteiro | 5,63 ms | 178 |
+
+Antes das texturas novas: 302 / 287 FPS. Com 5 m/px: 352 / 324 FPS. Muito acima dos 60 FPS pedidos, por isso **não foi preciso LOD nem culling**, e ficaram os 4 m/px.
+
+**Imagens antigas.** Com `--terrain provisorio`, as imagens da Fase 4 e da Fase 5 e o fim da Fase 7 saem **iguais píxel a píxel**. O menu e o HUD diferem das que estão em `docs/` porque antes não eram deterministas (o mesmo binário dava imagens diferentes; ver a parte 0); agora repetem-se. A transição e a pausa diferem em menos de 1 píxel em arestas (a soma em `double` da parte 0). As das fases 1–3 são anteriores à skybox e ao novo contacto das rodas.
+
+**Screenshots** (`make screenshots`): `docs/fase8_menu.jpg`, `fase8_primeira_pessoa.jpg` (s = 2 km, ziguezague acima), `fase8_terceira_pessoa.jpg` (7,3 km), `fase8_aereo_debug.jpg` (vista de cima com T), `fase8_debug_spline_gpx.jpg` (zoom de 80 m no desvio máximo: spline a vermelho/amarelo, GPX a magenta), `fase8_hud.jpg`, `fase8_hud_terceira_pessoa.jpg`, `fase8_pausa.jpg`, `fase8_fim_do_trilho.jpg`.
+
+### Créditos dos dados reais
+- **MDT e MDS** (2 m, LiDAR 2024): **Direção-Geral do Território (DGT)**, Centro de Dados. Dados abertos com a licença **CC BY 4.0**, segundo o webinar LiDAR da DGT de 15/07/2025 e o registo de dados.gov.pt do MDT costeiro. Não foi encontrado um registo específico da coleção MDT-2m, e a licença deve ser confirmada no SNIG antes da entrega. Atribuição: "Direção-Geral do Território".
+- **Trilho**: traçado GPX publicado no Wikiloc por **Francisco Bizarro**. O GPX não vai para o git; só os pontos derivados (`real.txt`, `real_gpx.txt`).
+- Pormenores em `assets/real/CREDITOS.txt` (vai para o git).
+
+### Preparação da Fase 9: vegetação a partir do MDS − MDT
+O MDS (superfície: copas, edifícios) menos o MDT (terreno nu) dá a altura do que está acima do chão. Contas a 2 m/px com os tiles que existem:
+- **Cobertura do recorte**: o MDS cobre **26,75 de 39,09 km² (68,4%)** do recorte, a zona x 49 000–54 352, y 65 000–70 000 (EPSG:3763). Falta a faixa oeste (x < 49 km) e a faixa norte (y > 70 km). O trilho fica **100% dentro** da zona coberta.
+- **No recorte coberto**: MDS − MDT mediana 0,47 m, p95 10,6 m, máximo 60,7 m (provavelmente um edifício ou uma torre). Não há valores < −1 m. 26,2% dos píxeis estão acima de 2 m.
+- **Ao longo do trilho** (spline assente, 9,36 km): em **85,9%** do trilho há vegetação > 2 m a menos de 20 m. No corredor de ±20 m, as copas (> 2 m) ocupam **20,6%** da área, com altura **média 5,6 m**, p95 13,0 m e **máxima 30,6 m**.
+- Conclusão para a Fase 9: há árvores/arbustos perto de quase todo o trilho, mas esparsos (1/5 do corredor). Instanciar árvores nos píxeis com MDS − MDT > 2 m, com a escala pela altura, parece viável. Fora da zona do MDS não há dados, e é preciso decidir o que fazer lá (nada, ou uma densidade estatística).
+
 ---
 
 ## Checklist do enunciado
@@ -1044,9 +1098,10 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 ### 3.2 "Create the Terrain"
 | Enunciado | Estado | Onde / notas |
 |---|---|---|
-| "realistic heightmap terrain around Beira Interior", dados da DGT (GeoTIFF, "must first be preprocessed ... converted to a raw heightmap or a grayscale image") | **pendente (Fase 7)** | plano: MDT da DGT (zona Covilhã / Serra da Estrela) → PNG 16 bits por um script Python; a app já lê PNG de 16 bits, por isso é só trocar o ficheiro |
+| "realistic heightmap terrain around Beira Interior", dados da DGT (GeoTIFF, "must first be preprocessed ... converted to a raw heightmap or a grayscale image") | **feito (Fase 8)** | MDT 2 m da DGT (Covilhã / Serra da Estrela) → `tools/dem_to_heightmap.py` (mosaico, recorte, nodata, 4 m/px) → `assets/heightmaps/real.png` (16 bits) + `real.json` (escala, origem EPSG:3763); é o terreno por omissão. Ver "Fase 8" |
+| (nosso) trilho real: GPX do Wikiloc → pontos de controlo (`tools/gpx_to_trail.py`, limpeza + Douglas-Peucker, spline a ≤ 3 m do traçado) | além do pedido | `assets/trails/real.txt`; T mostra o GPX a magenta |
 | alternativa aceite: "heightmap terrain generator (HTG)" | feito (provisório) | `tools/gen_heightmap.py` (fBm + ridged), `assets/heightmaps/provisorio_1025.png` |
-| "Load a grayscale image (PNG) where white represents peaks and black represents valleys" | feito | `Texture::loadGray` (8 ou 16 bits), `Terrain::load` (`y = valor · maxHeight`) |
+| "Load a grayscale image (PNG) where white represents peaks and black represents valleys" | feito | `Texture::loadGray` (8 ou 16 bits), `Terrain::load` (`y = min + valor · (max − min)`, escala do JSON) |
 | "Map pixels to a 3D grid vertex buffer (X, Height, Z)" | feito | `Terrain::load`: 1 vértice por píxel, `TerrainConfig` (10 m/px), index buffer com 2 triângulos por célula; F = wireframe |
 | "a simple vertex shader to position them and a fragment shader with a grass or dirt texture" | feito | `shaders/terrain.vert` (MVP), `shaders/terrain.frag` (relva + terra no trilho, Phong); `docs/fase1_terreno.jpg` |
 | (nosso) normais, Phong, consultas de altura | além do pedido | `Terrain::computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt` |
@@ -1098,6 +1153,8 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
+| Terreno e trilho reais (MDT DGT + GPX Wikiloc), com pipelines Python reprodutíveis | `tools/dem_to_heightmap.py`, `tools/gpx_to_trail.py`, `Terrain` (JSON), `Trail::loadReference` | `--terrain real|provisorio`, `make real-terrain`, `make real-trail` |
+| Aspeto do terreno real: relva seca por ruído fBm, rocha triplanar nas encostas | `terrain.frag` (`uRealLook`) | sempre, no terreno real |
 | Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |
 | (ferramentas) gerador de heightmap e de trilho | `tools/gen_heightmap.py`, `tools/gen_trail.py` | `make heightmap`, `make trail` |
 | (ferramentas) screenshots | `--screenshot*`, `--follow` | `make screenshots` |

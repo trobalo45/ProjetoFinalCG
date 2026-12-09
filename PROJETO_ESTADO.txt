@@ -65,7 +65,10 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
 - OpenGL 4.1 core profile (o máximo no Mac; cumpre o "3.3+").
   Shaders: #version 410 core. Sem compute shaders nem funções de GL ≥ 4.2.
 - Compilar e correr:   make run   (abre o menu inicial: "Iniciar trilho" ou Enter)
-- Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits)
+                       Por omissão: terreno e trilho REAIS (Covilhã, Fase 8);
+                       --terrain provisorio para os da Fase 1–7.
+- Outro heightmap:     ./biketrail caminho.png   (PNG de 8 ou 16 bits; lê a
+                       escala de caminho.json, se existir)
 - Screenshots:         make screenshots   (gera as imagens em docs/, JPG q90)
 - Opções:              --trail f.txt, --follow <m>, --mode mask|ribbon|both,
                        --debug, --carve, --no-sky, --lateral <m>,
@@ -74,13 +77,16 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --screenshot-transition f.jpg [--transition-at x],
                        --screenshot-pause f.jpg, --screenshot-hud f.jpg,
                        --no-hud, --north-up, --minimap-hz x, --bench,
-                       --screenshot-end f.jpg,
+                       --screenshot-end f.jpg, --terrain real|provisorio,
+                       --top-size m (zoom do --screenshot-top com --follow),
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
   brew install --cask blender)
 - Ferramentas Python (tools/): criar o venv com
     python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/requirements.txt
-  depois: make heightmap (gera o terreno) e make trail (gera o trilho).
+  depois: make heightmap / make trail (provisórios) e make real-terrain /
+  make real-trail (dados reais: precisam das folhas do MDT em
+  assets/real/mdt/ e do GPX, que não vão para o git).
 - Compila sem warnings com -Wall (regra a manter).
 
 
@@ -127,10 +133,14 @@ BikeTrail/
                           skybox.vert/.frag (céu, adaptados do Cookbook cap. 5),
                           bike.vert/.frag (bicicleta: Phong + Base_Color),
                           ui.vert/.frag (texto e painéis 2D), map.vert/.frag
-  assets/heightmaps/      heightmap provisório (gerado)
-  assets/trails/          default.txt (pontos de controlo "x z" em metros)
-  assets/textures/        relva Grass004 e terra batida Ground054
-                          (ambientCG, ambas CC0)
+  assets/heightmaps/      provisorio_1025.png (gerado) e real.png + real.json
+                          (MDT da DGT, 1563², 4 m/px, escala e origem EPSG:3763)
+  assets/trails/          default.txt (provisório), real.txt (241 pontos do
+                          GPX) e real_gpx.txt (traçado limpo, para o debug T)
+  assets/real/            CREDITOS.txt (DGT, Wikiloc); mdt/ e mds/ (folhas
+                          GeoTIFF) e o .gpx ficam FORA do git
+  assets/textures/        relva Grass004, terra batida Ground054, relva seca
+                          Ground037, rocha Rock051 (ambientCG, todas CC0)
   assets/skybox/          cubemap "Drakensberg Solitary Mountain" (Poly Haven,
                           CC0), 6 faces JPG 1024², geradas a partir do HDRI
   assets/fonts/           Inter Regular/Bold (SIL OFL 1.1, OFL.txt)
@@ -141,7 +151,9 @@ BikeTrail/
   tools/livery_bike/      livery UBI da bicicleta (3 scripts, logo, fonte Inter)
   tools/                  gen_heightmap.py, gen_trail.py, hdri_to_cubemap.py
                           (HDRI .hdr → 6 faces do cubemap), prepare_bike.py
-                          (Blender headless: separa a bicicleta em peças)
+                          (Blender headless: separa a bicicleta em peças),
+                          dem_to_heightmap.py (MDT → PNG 16 bits + JSON),
+                          gpx_to_trail.py (GPX → pontos de controlo)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -244,10 +256,23 @@ BikeTrail/
   mesma s do ciclista; parte percorrida a azul; marcador).
   Fim do trilho (sem loop): estado FIM com painel de resultados (tempo,
   vel. média/máxima, D+/D−) e Recomeçar / Menu inicial.
-- Dados reais (planeado): MDT da DGT da zona Covilhã / Serra da Estrela,
-  convertido para PNG de 16 bits por um script Python; trilho real a
-  partir de um GPX convertido para o formato de assets/trails/.
-  A app só lê PNG + txt, por isso a troca é só de ficheiros.
+- Dados reais (Fase 8), o conjunto por omissão:
+  Terreno: folhas do MDT 2 m da DGT → mosaico → recorte quadrado de
+  6,25 km à volta do trilho (margem ≥ 1,5 km; ~586 m a sul, faltam
+  folhas) → nodata preenchido → 4 m/px (média) → PNG 16 bits + JSON
+  (origem EPSG:3763, m/px, min/max). 4 vs 5 m/px medidos: 4 m chega
+  (234 FPS com HUD), sem LOD.
+  Trilho: GPX (Wikiloc, Francisco Bizarro) → EPSG:3763 → local
+  (x = X − cx, z = −(Y − cy)); limpeza (pontos < 2 m, 2 idas e voltas,
+  emaranhado final, suavização gaussiana σ = 3 m); a altura vem do MDT
+  (o GPS tem um degrau de +104 m); Douglas-Peucker + refinamento →
+  241 pontos, spline a ≤ 2,95 m do traçado. 9,41 km, D+ 160 / D− 568 m.
+  Aspeto: relva seca por manchas de ruído fBm + rocha triplanar nas
+  encostas > ~38° (só no terreno georreferenciado).
+  Desvanecimento no bordo: ≤ 1,5 km e ≤ 80% da distância do trilho ao
+  bordo (467 m no real, 1,5 km no provisório).
+  Créditos: DGT (MDT/MDS, CC BY 4.0, confirmar no SNIG) e Wikiloc, em
+  assets/real/CREDITOS.txt e no NOTAS.md.
 
 
 --------------------------------------------------------------------------
@@ -300,6 +325,9 @@ FEITO
       e UI (stb_truetype), menu inicial, transição, menu de pausa (Esc)
   [x] Fase 7 — HUD: minimapa por FBO com bússola (I, O), painel de dados,
       perfil de elevação, fim do trilho com resultados
+  [x] Fase 8 — terreno real (MDT da DGT) e trilho real (GPX), por
+      omissão; texturas da Serra (relva seca, rocha); estatísticas do
+      MDS − MDT para a Fase 9
 
 POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
   [ ] Teclas das Fases 1–3 numa sessão interativa (Tab sem saltos, rato,
@@ -322,9 +350,13 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       declive a mudar de cor; perfil a avançar); redimensionar a janela
       com o HUD; chegar ao fim sem loop (painel de resultados, Recomeçar,
       Menu inicial, Enter); FPS no título com e sem HUD (I)
+  [ ] Fase 8: percorrer o trilho real todo (ziguezagues, troço de 36% aos
+      7,2 km, colisões A/D nas encostas), T (GPX a magenta vs spline), G
+      (escavar), pausa e minimapa com o terreno real, câmara livre até ao
+      bordo (desvanecimento), --terrain provisorio continua igual
 
 PRÓXIMO
-  [ ] Fase 8 — dados reais (DGT + GPX), ver plano
+  [ ] Fase 9 — vegetação a partir do MDS − MDT (ver NOTAS.md, Fase 8)
 
 
 --------------------------------------------------------------------------
@@ -341,7 +373,10 @@ Fase 7  FEITA: HUD (minimapa por FBO + bússola, painel, perfil, fim).
         bússola à volta (heading-up / north-up); painel com velocidade,
         altitude, declive, distância, tempo, D+/D-; perfil de elevação.
         Texto: já existe (Font/UI, stb_truetype, Fase 6).
-Fase 8  Dados reais: DGT (GeoTIFF → PNG 16 bits) + GPX → pontos.
+Fase 8  FEITA: dados reais (DGT → PNG 16 bits + JSON; GPX → pontos).
+Fase 9  Vegetação: árvores onde MDS − MDT > 2 m (o MDS cobre 68% do
+        recorte e 100% do trilho; 86% do trilho tem copas a < 20 m),
+        com instancing (cap. 10).
 Depois  Outros extras, conforme o tempo:
           texturas por altitude/declive (Cookbook cap. 5 multitex)
           velocidade dependente do declive
@@ -362,10 +397,10 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 [ ] Perguntar ao professor se os compute shaders são obrigatórios.
 [ ] Confirmar o prazo (17 dez?) e o formato da entrega: o enunciado não os diz.
 [ ] Arranjar o interpolationspline3D.zip e integrar a spline do professor.
-[ ] Registo na DGT e download do MDT da zona Covilhã / Serra da Estrela.
-[ ] Escolher um trilho real de BTT da zona (Wikiloc/Strava) e exportar o GPX.
-[ ] README com os créditos (bicicleta CC BY: obrigatório; texturas e
-    skybox CC0: cortesia; Cookbook MIT).
+[ ] Confirmar no SNIG a licença da coleção MDT/MDS 2 m (assumida CC BY 4.0).
+[ ] Opcional: 8 folhas a sul do MDT (o script usa-as; margem sul fica 1,5 km).
+[ ] README com os créditos (bicicleta CC BY e DGT CC BY: obrigatórios;
+    trilho do Wikiloc; texturas e skybox CC0: cortesia; Cookbook MIT).
 
 
 --------------------------------------------------------------------------
@@ -459,3 +494,10 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              altura do MDT; 241 pontos de controlo a ≤ 2,82 m do GPX);
              assets/trails/real.txt + real_gpx.txt (desenhado com T);
              créditos em assets/real/CREDITOS.txt.
+09 dez 2026  Fase 8, parte 3: terreno e trilho reais por omissão (--terrain
+             real|provisorio); texturas da Serra (relva seca Ground037 por
+             ruído fBm, rocha Rock051 triplanar nas encostas); desvanecimento
+             do bordo limitado pela distância do trilho ao bordo; screenshots
+             da Fase 8 e linhas antigas do make screenshots com --terrain
+             provisorio; FPS medidos (234 com HUD); estatísticas MDS − MDT ao
+             longo do trilho para a Fase 9. Fase 8 concluída.

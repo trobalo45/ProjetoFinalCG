@@ -36,6 +36,16 @@ uniform float uFogLod;
 uniform float uFogElev;
 // Bordo do mapa: nos ultimos uEdgeFade metros o terreno desvanece para o
 // nevoeiro (senao o fim do heightmap via-se como uma linha contra o ceu).
+// Aspeto do terreno real (Fase 8: Serra da Estrela a 600-1100 m): relva seca
+// misturada com a verde e rocha (xisto) nas encostas ingremes. Desligado no
+// provisorio (fica como nas fases anteriores).
+uniform bool uRealLook;
+uniform sampler2D uRockTex;    // ambientCG Rock051 (CC0), rocha em camadas (xisto)
+uniform sampler2D uDryTex;     // ambientCG Ground037 (CC0), relva seca com terra
+uniform float uRockTiling;     // metros por repeticao
+uniform float uDryTiling;
+uniform vec2 uAltRange;        // altitude minima e maxima do terreno (m)
+
 uniform vec4 uTerrainBounds;  // (minX, minZ, maxX, maxZ)
 uniform float uEdgeFade;      // m (0 = desligado)
 
@@ -50,6 +60,33 @@ vec3 fogColor(vec3 viewDir) {
     return textureLod(uSkyTex, normalize(h + vec3(0.0, uFogElev, 0.0)), uFogLod).rgb;
 }
 
+// Ruido de valor 2D (interpolacao suave entre valores aleatorios nos cantos de
+// uma grelha) e fBm de 3 oitavas: manchas de relva seca com ~150 m, sem textura extra.
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float valueNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+    return 0.5 * valueNoise(p) + 0.3 * valueNoise(p * 2.03 + 17.0) + 0.2 * valueNoise(p * 4.01 + 41.0);
+}
+
+// Rocha com projecao TRIPLANAR: numa encosta quase vertical, a projecao de cima
+// (xz) estica a textura; aqui mistura-se a projecao de cada eixo com o peso
+// |N|^4 (a da face virada para esse eixo domina).
+vec3 triplanarRock(vec3 p, vec3 N) {
+    vec3 w = pow(abs(N), vec3(4.0));
+    w /= (w.x + w.y + w.z);
+    vec2 s = 1.0 / vec2(uRockTiling);
+    return texture(uRockTex, p.zy * s).rgb * w.x + texture(uRockTex, p.xz * s).rgb * w.y +
+           texture(uRockTex, p.xy * s).rgb * w.z;
+}
+
 void main() {
     // A interpolacao entre vertices encurta a normal -> renormalizar.
     vec3 N = normalize(vNormal);
@@ -57,6 +94,25 @@ void main() {
     vec3 V = normalize(uCameraPos - vWorldPos);
 
     vec3 albedo = texture(uGrassTex, vUV * uTiling).rgb;
+    if (uRealLook) {
+        // Relva seca vs verde: manchas de ruido (escala ~150 m) com mais relva
+        // seca em altitude e nas encostas viradas ao sol (secam mais depressa).
+        float alt01 = clamp((vWorldPos.y - uAltRange.x) / max(uAltRange.y - uAltRange.x, 1.0), 0.0, 1.0);
+        float sunny = clamp(dot(normalize(vec2(N.x, N.z)), normalize(vec2(L.x, L.z))) * length(N.xz) * 3.0, 0.0, 1.0);
+        float n = fbm(vWorldPos.xz / 150.0);
+        float dry = smoothstep(0.48, 0.72, n + 0.20 * alt01 + 0.10 * sunny);
+        // Duas escalas da mesma textura (8 m e ~35 m, com desvio): quebra a
+        // repeticao, que ao longe se via como riscas nas encostas.
+        vec2 q = vWorldPos.xz / uDryTiling;
+        vec3 dryCol = 0.5 * (texture(uDryTex, q).rgb + texture(uDryTex, q * 0.23 + vec2(0.37, 0.71)).rgb);
+        dryCol *= vec3(0.85, 0.82, 0.78);  // a textura e clara (fotografada com sol a pino)
+        albedo = mix(albedo * vec3(0.95, 0.92, 0.80), dryCol, dry);  // verde tambem menos saturado
+        // Rocha nas encostas ingremes: N.y = cos(inclinacao); ~38 graus -> 0.79.
+        float rock = smoothstep(0.82, 0.70, N.y);
+        // So se amostra a rocha onde ela conta: a maior parte do terreno tem
+        // menos de 35 graus, e as 3 leituras do triplanar custavam ~1 ms por frame.
+        if (rock > 0.001) albedo = mix(albedo, triplanarRock(vWorldPos, N), rock);
+    }
 
     if (uShowMask) {
         // Descodificar a distancia ao eixo do trilho (m).

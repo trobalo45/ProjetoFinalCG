@@ -7,11 +7,13 @@
  * FASE 5: bicicleta 3D (N) com hierarquia de transformacoes; 1a / 3a pessoa (V).
  * FASE 6: maquina de estados MENU -> TRANSICAO -> JOGO <-> PAUSA (GameState), UI 2D.
  * FASE 7: HUD (minimapa por FBO com bussola, painel de dados, perfil, fim do trilho).
+ * FASE 8: terreno e trilho REAIS (MDT da DGT + GPX do Wikiloc), o default.
  *
  * Sem opcoes abre o MENU inicial; --screenshot e --follow vao direto para o JOGO.
  *
  * Uso: ./biketrail [heightmap.png] [opcoes]
- *   --trail f.txt              pontos de controlo (por omissao assets/trails/default.txt)
+ *   --terrain real|provisorio  conjunto terreno+trilho (por omissao: real, Covilha)
+ *   --trail f.txt              pontos de controlo (por omissao os do --terrain)
  *   --follow m                 camara do trilho a m metros do inicio (parada)
  *   --screenshot f.png         grava a imagem e sai (vista inicial, ou a do --follow)
  *   --screenshot-menu f.jpg    menu inicial
@@ -228,8 +230,11 @@ void glfwErrorCallback(int code, const char* desc) { std::fprintf(stderr, "GLFW 
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string heightmapPath = "assets/heightmaps/provisorio_1025.png";
-    std::string trailPath = "assets/trails/default.txt";
+    // Terreno + trilho: os REAIS por omissao (Fase 8); os provisorios continuam
+    // acessiveis com --terrain provisorio (para comparar). Um heightmap dado como
+    // argumento, ou --trail, sobrepoem-se a escolha.
+    std::string heightmapPath, trailPath;
+    std::string terrainSet = "real";
     std::string shotPath;
     Shot shot = Shot::None;
     TrailMode mode = TrailMode::Mask;
@@ -259,6 +264,7 @@ int main(int argc, char** argv) {
         else if (a == "--minimap-hz" && hasNext) minimapHz = std::stof(argv[++i]);
         else if (a == "--bench") bench = true;
         else if (a == "--trail" && hasNext) trailPath = argv[++i];
+        else if (a == "--terrain" && hasNext) terrainSet = argv[++i];
         else if (a == "--follow" && hasNext) followAt = std::stof(argv[++i]);
         else if (a == "--lateral" && hasNext) lateralAt = std::stof(argv[++i]);
         else if (a == "--speed" && hasNext) speedAt = std::stof(argv[++i]);
@@ -277,6 +283,11 @@ int main(int argc, char** argv) {
         else if (a == "--no-sky") showSky = false;
         else heightmapPath = a;
     }
+
+    const bool realSet = terrainSet != "provisorio";
+    if (heightmapPath.empty())
+        heightmapPath = realSet ? "assets/heightmaps/real.png" : "assets/heightmaps/provisorio_1025.png";
+    if (trailPath.empty()) trailPath = realSet ? "assets/trails/real.txt" : "assets/trails/default.txt";
 
     // ---------------- Janela e contexto OpenGL ----------------
     glfwSetErrorCallback(glfwErrorCallback);
@@ -366,6 +377,20 @@ int main(int argc, char** argv) {
 
         GLuint grassTex = Texture::loadTexture("assets/textures/grass_color.jpg");
         GLuint dirtTex = Texture::loadTexture("assets/textures/dirt_color.jpg");
+        // Terreno real (Fase 8): rocha (xisto) e relva seca (ambientCG, CC0).
+        GLuint rockTex = Texture::loadTexture("assets/textures/rock_color.jpg");
+        GLuint dryTex = Texture::loadTexture("assets/textures/drygrass_color.jpg");
+        const bool realLook = cfg.georeferenced;
+        // Desvanecimento junto ao bordo do mapa: ate 1.5 km, mas nunca mais do que
+        // 80% da distancia do trilho ao bordo. No provisorio o trilho esta longe
+        // dos bordos e fica 1.5 km (imagens antigas iguais); no real o trilho
+        // passa a ~586 m do bordo sul e 1.5 km apagava o proprio trilho.
+        float trailEdge = 0.5f * std::min(terrain.width(), terrain.depth());
+        for (const TrailSample& ts : trail.samples())
+            trailEdge = std::min({trailEdge, 0.5f * terrain.width() - std::fabs(ts.pos.x),
+                                  0.5f * terrain.depth() - std::fabs(ts.pos.z)});
+        const float edgeFade = std::min(kEdgeFade, 0.8f * trailEdge);
+        std::printf("Desvanecimento no bordo: %.0f m (trilho a %.0f m do bordo)\n", edgeFade, trailEdge);
         const float grassTiling = terrain.width() / 25.0f;  // um "azulejo" de relva = 25 m
         const float dirtTiling = terrain.width() / 3.0f;    // terra = 3 m (grao mais fino)
 
@@ -516,6 +541,16 @@ int main(int argc, char** argv) {
             tp.setUniform("uGrassTex", 0);
             tp.setUniform("uDirtTex", 1);
             tp.setUniform("uTrailMask", 2);
+            glActiveTexture(GL_TEXTURE4);  // a 3 e do cubemap da skybox
+            glBindTexture(GL_TEXTURE_2D, rockTex);
+            glActiveTexture(GL_TEXTURE5);
+            glBindTexture(GL_TEXTURE_2D, dryTex);
+            tp.setUniform("uRockTex", 4);
+            tp.setUniform("uDryTex", 5);
+            tp.setUniform("uRealLook", realLook);
+            tp.setUniform("uRockTiling", 6.0f);
+            tp.setUniform("uDryTiling", 8.0f);
+            tp.setUniform("uAltRange", glm::vec2(terrain.minHeight(), terrain.maxHeight()));
         };
         bool minimapFullTerrain = false;  // --bench: comparar com o terreno inteiro
 
@@ -890,7 +925,7 @@ int main(int argc, char** argv) {
             const Fog fog{frameFog, kSkyColor, showSky,
                           glm::vec4(terrain.minX(), terrain.minZ(), terrain.minX() + terrain.width(),
                                     terrain.minZ() + terrain.depth()),
-                          frameFog > 0.0f ? kEdgeFade : 0.0f};
+                          frameFog > 0.0f ? edgeFade : 0.0f};
             // O cubemap fica sempre na sua unidade (o nevoeiro dos shaders le-o).
             glActiveTexture(GL_TEXTURE0 + kSkyUnit);
             glBindTexture(GL_TEXTURE_CUBE_MAP, skybox.texture());
@@ -1053,6 +1088,8 @@ int main(int argc, char** argv) {
 
         glDeleteTextures(1, &grassTex);
         glDeleteTextures(1, &dirtTex);
+        glDeleteTextures(1, &rockTex);
+        glDeleteTextures(1, &dryTex);
     }  // <- terreno, trilho, mascara e programas destruidos aqui, com o contexto ainda valido
 
     glfwDestroyWindow(window);
