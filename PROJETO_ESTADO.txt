@@ -148,7 +148,9 @@ BikeTrail/
                           *_catmull.txt = os das Fases 2–8 (imagens antigas);
                           real_gpx.txt (traçado limpo, para o debug T)
   assets/real/            CREDITOS.txt (DGT, Wikiloc, OSM), landmarks.json
-                          (pontos de referência do OSM); mdt/ e mds/ (folhas
+                          (pontos de referência do OSM), trees.bin (282 mil
+                          árvores) e canopy.png (cobertura das copas);
+                          cache/ (pedidos ao OSM) fora do git; mdt/ e mds/ (folhas
                           GeoTIFF) e o .gpx ficam FORA do git
   assets/textures/        relva Grass004, terra batida Ground054, relva seca
                           Ground037, rocha Rock051 (ambientCG, todas CC0)
@@ -166,7 +168,8 @@ BikeTrail/
                           dem_to_heightmap.py (MDT → PNG 16 bits + JSON),
                           gpx_to_trail.py (GPX → pontos de controlo),
                           compare_splines.py (Catmull-Rom vs natural),
-                          osm_landmarks.py (OSM/Overpass → landmarks.json)
+                          osm_landmarks.py (OSM/Overpass → landmarks.json),
+                          canopy.py (MDS − MDT → árvores, Fase 10)
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
@@ -552,3 +555,10 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              3D na paisagem e a tecla X / --no-landmarks. Ficam o mapa da pausa
              (agora com o Museu de Lanifícios, núcleo da Real Fábrica Veiga), a
              Torre na bússola e o subtítulo do menu.
+09 dez 2026  Fase 10, parte 1: tools/canopy.py (make trees): CHM = MDS − MDT a 2 m,
+             ruído e picos isolados limpos, edifícios do OSM tirados (2503
+             pegadas, 88 ha de "copa" falsa), topos por variable window filter
+             (93,6 mil), copas segmentadas (raio pela área) e grupos divididos
+             (+185 mil inferidas), faixa procedimental esparsa fora do MDS (+4 mil,
+             marcadas), sem árvores a < 1,5 m do trilho → assets/real/trees.bin
+             (282 mil, 2,3 MB) e canopy.png; imagem docs/fase10_chm_arvores.jpg.

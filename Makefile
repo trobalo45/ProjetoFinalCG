@@ -18,7 +18,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=build/%.o)
 DEP := $(OBJ:.o=.d)
 
-.PHONY: all run clean heightmap trail bike real-terrain real-trail landmarks compare-splines screenshots
+.PHONY: all run clean heightmap trail bike real-terrain real-trail landmarks trees compare-splines screenshots
 
 all: $(TARGET)
 
@@ -48,6 +48,11 @@ trail:
 # Pontos de referencia reais (Fase 9): OpenStreetMap (Overpass) -> assets/real/landmarks.json
 landmarks:
 	tools/.venv/bin/python tools/osm_landmarks.py --out assets/real/landmarks.json
+
+# Arvores reais (Fase 10): CHM = MDS - MDT (assets/real/mds e mdt, fora do git),
+# sem edificios do OSM, topos das arvores -> assets/real/trees.bin + canopy.png.
+trees:
+	tools/.venv/bin/python tools/canopy.py --debug-image docs/fase10_chm_arvores.jpg --zoom 208 -348
 
 # Catmull-Rom vs spline natural no trilho real (numeros do NOTAS.md, Fase 9)
 compare-splines:

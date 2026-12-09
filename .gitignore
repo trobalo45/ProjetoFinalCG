@@ -48,3 +48,5 @@ docs/enunciado.pdf
 assets/real/mdt/
 assets/real/mds/
 *.gpx
+# Cache dos pedidos ao OpenStreetMap (Fase 10, tools/canopy.py): refaz-se
+assets/real/cache/

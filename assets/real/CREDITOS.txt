@@ -35,3 +35,9 @@ Pontos de referencia (Fase 9): (c) OpenStreetMap contributors
   exato; ids OSM guardados). Vai para o git so o extrato: assets/real/landmarks.json
   (nome, tipo, id OSM, lat/lon, EPSG:3763 e coordenadas locais). Atribuicao mostrada
   na app (mapa da pausa): "(c) OpenStreetMap contributors (ODbL)".
+
+Arvores (Fase 10): derivadas do MDS e do MDT da DGT (CC BY 4.0, acima) e das
+  pegadas dos edificios do OpenStreetMap ((c) OpenStreetMap contributors, ODbL 1.0),
+  pedidas pela Overpass API por tools/canopy.py (cache em assets/real/cache/, fora
+  do git). Vao para o git so os resultados: assets/real/trees.bin (arvores) e
+  assets/real/canopy.png (cobertura das copas).

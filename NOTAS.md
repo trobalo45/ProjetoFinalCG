@@ -1207,6 +1207,59 @@ O mapa da pausa ganhou o **Museu de Lanifícios**: o núcleo da Real Fábrica Ve
 
 As imagens `docs/fase9_minimapa_pontos.jpg`, `fase9_marcador_3d_ubi.jpg` e `fase9_hud_terceira_pessoa.jpg` ficam como registo da versão da Fase 9. Saíram do `make screenshots`, porque já não se reproduzem.
 
+### 1. Altura da vegetação e árvores (`tools/canopy.py`, `make trees`)
+**CHM** (Canopy Height Model, modelo de altura das copas) = **MDS − MDT**, a 2 m, no recorte do terreno (3126 × 3126 píxeis).
+- Só há MDS em **68,4%** do recorte (26,75 km², x ≥ 49 000 e y ≤ 70 000 em EPSG:3763). Fora, o nodata (−999) fica `NaN`.
+- **Ruído:** valores < 0 passam a 0 (houve 0 casos). **Picos isolados** passam à mediana 3×3: um píxel > 5 m acima da mediana, sem nenhum vizinho também alto (aves, cabos), e houve 4242. Ficaram 224 píxeis > 40 m (torres e similares), que a deteção ignora.
+
+**Edifícios.** O MDS − MDT também "vê" as casas, e a Covilhã está no recorte: sem os tirar, apareciam pinheiros em cima dos telhados.
+- Fonte: pegadas `building=*` do **OpenStreetMap** (Overpass, © OSM contributors, ODbL), pedidas em 4 × 4 blocos com cache em `assets/real/cache/`. Um pedido único dava 502/504 nos servidores públicos; com espera exponencial e três servidores, conseguiu-se.
+- Rasterização na grelha de 2 m (`all_touched`), alargada **2 m** (beirais, erro de registo), e CHM = 0 nessas células.
+- Resultado: **2503 pegadas, 94,7 ha** (122,8 ha com a margem). Tiraram-se **88,3 ha** de "copa" > 2 m: quase tudo telhados.
+
+**Deteção de árvores (variable window filter, Popescu & Wynne 2004).** Uma árvore é um **máximo local** do CHM suavizado (gaussiana σ = 0,5 px), numa janela (disco) que **cresce com a altura**: raio ≈ CW(h)/2, com `CW(h) = 3,75 − 0,179h + 0,0124h²` m (largura da copa de pinheiros).
+- Com σ = 1 px as copas vizinhas fundiam-se: 53 árvores/ha no pinhal. Com 0,5 px, 82/ha.
+- O disco inclui as diagonais do 3×3. Sem isso, dois píxeis vizinhos na diagonal eram ambos máximos e davam árvores aos pares. Os planaltos dão um só topo por componente.
+- Altura = máximo do CHM original no 3×3. Fora de [2, 40] m: mato ou erro, e a árvore é ignorada.
+- Resultado: **93 615 topos detetados.**
+
+**Copas e árvores inferidas.**
+- Cada píxel com copa (≥ 2 m) vai para o topo mais próximo, até 8 m (Voronoi restrito à copa, pela transformada de distância). O **raio** de cada árvore é o do círculo com a área do seu segmento. Assim a área coberta pelas copas desenhadas é a área de copa **real**. Com o raio do modelo CW, 93 mil copas de 1,7 m cobriam ~7% do pinhal, que tem ≥ 50%.
+- A 2 m o LiDAR **não separa copas a menos de ~4 m**: um segmento com ≥ **2×** a área da copa de um pinheiro dessa altura é um grupo. Divide-se em n árvores: posições por k-means nos píxeis do segmento, altura do CHM nesse sítio.
+- Estas são **árvores inferidas**, não topos detetados, e ficam marcadas (bit 7). O limiar foi testado:
+
+| limiar | árvores/ha no pinhal | inferidas |
+|---|---|---|
+| 1,5× | 425 | 77% |
+| **2×** | **297** | **66%** |
+| 3× | 190 | 49% |
+
+Ficou 2×: um pinhal adulto de pinheiro-bravo tem ~250–400 árvores/ha.
+
+**Fora do MDS (faixas oeste e norte): árvores procedimentais esparsas, NÃO reais.**
+- A faixa de 300 m junto à fronteira **norte** tem **28%** de copa (a média é 22,8%). Sem nada do outro lado, o pinhal acabava numa **linha reta** a ~1,2 km da partida, visível do início do trilho. A oeste há 8,6%.
+- Decisão: uma faixa de **400 m** em que cada célula de 10 m copia as árvores da célula **refletida** para dentro do MDS (espelho q + (q − p), com q o píxel com MDS mais próximo), com probabilidade **0,25 × (1 − d/400)**.
+- Resultado: **+4010 árvores procedimentais**, marcadas (bit 6). Mais longe, nenhuma. O chão do pinhal (`canopy.png`) só existe onde há CHM.
+
+**Trilho.** Tiram-se as árvores com o **tronco a < 1,5 m do bordo**: eixo a < 1 + 1,5 m, na mesma spline e assentamento da app. Saíram **250**. A copa pode cobrir o trilho, como na realidade.
+
+**Espécie.** O LiDAR não a dá. O pinhal da zona é sobretudo **pinheiro-bravo**; ~**11%** passam a **folhosa** (carvalho/castanheiro) por sorteio fixo, mais provável em copas largas e baixas (`p = 0,05 + 0,15 · clip((r/h − 0,25)/0,25)`). É uma aproximação.
+
+**Saídas:**
+- **`assets/real/trees.bin`: 282 446 árvores, 2,26 MB**, no git. Formato: cabeçalho `BTRE`, versão e n; depois 8 bytes por árvore: x, z (i16, dm), altura (u8, 0,2 m), raio (u8, 0,05 m), espécie e marcas (u8), semente (u8, variação fixa de cor, rotação e fase do vento).
+- **`assets/real/canopy.png`**: cobertura das copas (fração de píxeis de 2 m com ≥ 2 m) na grelha do heightmap (1563², 4 m, linha 0 = norte), suavizada 1 px. Serve o chão do pinhal e os mapas.
+- O script corre em 13 s com a cache dos edifícios (sem ela, ~9 min à espera do Overpass).
+
+**Números:**
+- Cobertura de copa na zona com MDS: **22,9%**.
+- **Pinhal** (hectares com ≥ 50% de copa): **342 ha**, com **297 árvores/ha** em média (p10 219, p90 386).
+- Altura média 8,0 m (p95 15,7 m); raio médio da copa 2,48 m.
+- **8369** árvores a menos de 50 m do trilho. O pinhal denso fica junto à partida (os primeiros ~1,5 km); o resto do trilho é sobretudo mato e pasto.
+
+`docs/fase10_chm_arvores.jpg`:
+- à esquerda, o recorte inteiro: CHM em verdes, edifícios OSM a cinzento, sem MDS a branco, trilho a vermelho;
+- à direita, um zoom de 300 m no pinhal junto ao início, com cada árvore e o raio da copa (amarelo = topo detetado, laranja = inferida).
+
 ---
 
 ## Checklist do enunciado
