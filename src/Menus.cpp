@@ -35,9 +35,16 @@ void keyRow(UI& ui, float x, float y, float keyW, float avail, const char* key, 
     ui.text(FontId::Regular, hs, x + keyW, y + 0.5f * (lh - ui.lineHeight(FontId::Regular, hs)), help,
             fade(kMuted, a));
 }
+
+std::string g_subtitle, g_detail;  // setPlace()
 }  // namespace
 
 namespace Menus {
+
+void setPlace(const std::string& subtitle, const std::string& detail) {
+    g_subtitle = subtitle;
+    g_detail = detail;
+}
 
 glm::vec4 startPanel(float fbW, float fbH) {
     float s = std::clamp(fbH / 900.0f, 0.5f, 4.0f);  // = UI::scale()
@@ -60,8 +67,22 @@ bool drawStart(UI& ui, float a) {
     // Titulo
     ui.text(FontId::Title, 70, x - 4.0f * s, y, "BikeTrail", fade(kText, a));
     y += ui.lineHeight(FontId::Title, 70) + 2.0f * s;
-    ui.text(FontId::Regular, 22, x, y, "Computação Gráfica — UBI", fade(kMuted, a));
-    y += ui.lineHeight(FontId::Regular, 22) + 22.0f * s;
+    if (g_subtitle.empty()) {
+        ui.text(FontId::Regular, 22, x, y, "Computação Gráfica — UBI", fade(kMuted, a));
+        y += ui.lineHeight(FontId::Regular, 22) + 22.0f * s;
+    } else {
+        // Onde e o trilho (Fase 9). O texto encolhe ate caber na largura do painel.
+        auto fit = [&](UI::FontId f, float size, const std::string& t) {
+            while (size > 12.0f && ui.textWidth(f, size, t) > cw) size -= 0.5f;
+            return size;
+        };
+        float s1 = fit(FontId::Bold, 20, g_subtitle);
+        ui.text(FontId::Bold, s1, x, y, g_subtitle, fade(kText, a));
+        y += ui.lineHeight(FontId::Bold, s1) + 4.0f * s;
+        float s2 = fit(FontId::Regular, 15, g_detail);
+        ui.text(FontId::Regular, s2, x, y, g_detail, fade(kMuted, a));
+        y += ui.lineHeight(FontId::Regular, s2) + 18.0f * s;
+    }
     ui.rect(x, y, cw, 2.0f * s, 1.0f * s, glm::vec4(1, 1, 1, 0.12f * a));
     y += 24.0f * s;
 

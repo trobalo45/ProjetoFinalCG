@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include <string>
+
 #include <glm/glm.hpp>
 
 class UI;
@@ -27,6 +29,9 @@ glm::vec4 startPanel(float fbW, float fbH);
 // alpha: 1 = visivel; vai a 0 no desvanecimento da transicao.
 // Devolve true quando "Iniciar trilho" e clicado (o Enter e tratado no main).
 bool drawStart(UI& ui, float alpha);
+// Fase 9: subtitulo do menu inicial (onde e o trilho) e 2.a linha (coordenadas
+// da partida). Vazios = o subtitulo antigo ("Computacao Grafica — UBI").
+void setPlace(const std::string& subtitle, const std::string& detail);
 
 // Resumo mostrado na pausa.
 struct RideSummary {

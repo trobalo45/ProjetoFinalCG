@@ -1,5 +1,6 @@
 #include "Hud.h"
 
+#include "Landmarks.h"
 #include "Minimap.h"
 #include "Ride.h"
 #include "Trail.h"
@@ -26,6 +27,100 @@ const float kMapR = 118.0f;   // raio do mapa
 const float kRing = 26.0f;    // largura do anel da bussola
 const float kMargin = 26.0f;  // margem ao canto
 const float kLabelH = 40.0f;  // espaco para o rumo por cima
+
+// Pontos de referencia no minimapa e na bussola (Fase 9). Mesma regra das marcas
+// da bussola: um ponto com rumo b (visto do ciclista) aparece no angulo b - rot,
+// contado de cima no sentido dos ponteiros; a distancia escala por R / raio.
+// Os nomes sao texto da UI, sempre direitos (tambem em heading-up).
+// Primeiro as formas (losango da Torre no anel, setas no bordo, discos dentro),
+// cujo lugar fica reservado; depois os nomes, cada um no primeiro lugar livre
+// (sem tapar formas nem outros nomes, e dentro do circulo) ou nenhum.
+void drawMinimapLandmarks(UI& ui, const Landmarks& lm, glm::vec2 c, float R, float ring, float radiusMeters,
+                          const glm::vec3& rider, float rot, float a) {
+    const float s = ui.scale();
+    const glm::vec4 kDark(0.02f, 0.03f, 0.05f, 0.95f * a);
+    auto dirOf = [&](const glm::vec3& p, float& d) {
+        glm::vec2 rel(p.x - rider.x, p.z - rider.z);
+        d = glm::length(rel);
+        float ang = std::atan2(rel.x, -rel.y) - rot;  // rumo: norte = -Z, este = +X
+        return glm::vec2(std::sin(ang), -std::cos(ang));
+    };
+    std::vector<glm::vec4> used;
+    auto reserve = [&](glm::vec2 p, float r) { used.push_back(glm::vec4(p - glm::vec2(r), p + glm::vec2(r))); };
+    auto isFree = [&](const glm::vec4& r) {
+        for (const glm::vec4& u : used)
+            if (r.x < u.z && u.x < r.z && r.y < u.w && u.y < r.w) return false;
+        // Dentro do circulo do mapa (os 4 cantos).
+        for (glm::vec2 q : {glm::vec2(r.x, r.y), glm::vec2(r.z, r.y), glm::vec2(r.x, r.w), glm::vec2(r.z, r.w)})
+            if (glm::length(q - c) > R - 2.0f * s) return false;
+        return true;
+    };
+    struct Item { float d; glm::vec2 dir, p; std::string text; bool edge; };
+    std::vector<Item> labels;
+
+    // Bussola: a Torre (fora do mapa) como losango no anel.
+    for (const Landmark& l : lm.compass()) {
+        float d;
+        glm::vec2 dir = dirOf(l.pos, d), p = c + dir * (R + 0.5f * ring), n(-dir.y, dir.x);
+        for (float k : {1.0f, 0.0f}) {  // contorno escuro, depois a cor
+            float r = (6.5f + 2.0f * k) * s;
+            glm::vec2 q[4] = {p + dir * r, p + n * r, p - dir * r, p - n * r};
+            ui.poly(q, 4, k > 0 ? kDark : fade(Landmarks::color(l.kind), a));
+        }
+        labels.push_back({-1.0f, dir, p, l.name + " " + Landmarks::distanceText(d), true});  // -1: primeiro
+    }
+    for (const Landmark& l : lm.places()) {
+        float d;
+        glm::vec2 dir = dirOf(l.pos, d);
+        if (d < 0.92f * radiusMeters) {
+            // Dentro do circulo: disco + nome (a partida/chegada ja sao discos do mapa).
+            glm::vec2 p = c + dir * (d / radiusMeters * R);
+            float rr = 5.0f * s;
+            if (l.kind == Landmark::Kind::Place) {
+                ui.circle(p.x, p.y, rr + 1.5f * s, kDark);
+                ui.circle(p.x, p.y, rr, fade(Landmarks::color(l.kind), a));
+            } else {
+                rr = 8.0f * s;
+            }
+            reserve(p, rr);
+            labels.push_back({d, dir, p, l.name, false});
+        } else {
+            // Fora: seta no bordo, a apontar para la.
+            glm::vec2 n(-dir.y, dir.x);
+            for (float k : {1.0f, 0.0f}) {
+                float w = (5.5f + 1.5f * k) * s;
+                glm::vec2 tip = c + dir * (R - (3.0f - k) * s), back = c + dir * (R - (15.0f + 1.5f * k) * s);
+                glm::vec2 tri[3] = {tip, back + n * w, back - n * w};
+                ui.poly(tri, 3, k > 0 ? kDark : fade(Landmarks::color(l.kind), a));
+            }
+            reserve(c + dir * (R - 9.0f * s), 8.0f * s);
+            if (d < 6000.0f) labels.push_back({d, dir, c + dir * R, l.name + " " + Landmarks::distanceText(d), true});
+        }
+    }
+    // Nomes: Torre, depois do mais perto para o mais longe.
+    std::sort(labels.begin(), labels.end(), [](const Item& x, const Item& y) { return x.d < y.d; });
+    for (const Item& it : labels) {
+        glm::vec4 r(0.0f);
+        bool ok = false;
+        if (it.edge) {
+            // Junto ao bordo, com o texto virado para o centro; se estiver ocupado,
+            // um pouco mais para dentro.
+            for (float in : {24.0f, 44.0f}) {
+                glm::vec2 anchor = c + it.dir * (R - in * s);
+                r = Landmarks::labelRect(ui, anchor, it.dir.x > 0.0f ? -1.0f : 1.0f, 0.0f, it.text, 12);
+                if ((ok = isFree(r))) break;
+            }
+        } else {
+            for (float side : {1.0f, -1.0f}) {
+                r = Landmarks::labelRect(ui, it.p, side * 13.0f * s, 0.0f, it.text, 12);
+                if ((ok = isFree(r))) break;
+            }
+        }
+        if (!ok) continue;
+        used.push_back(r);
+        Landmarks::drawLabel(ui, r, it.text, 12, a);
+    }
+}
 }  // namespace
 
 namespace Hud {
@@ -251,7 +346,8 @@ glm::vec4 minimapRect(float fbW, float fbH) {
     return glm::vec4(fbW - kMargin * s - d, kMargin * s, d, d + kLabelH * s);
 }
 
-void drawMinimap(UI& ui, const Minimap& map, const glm::vec3& riderPos, float bearing, bool northUp, float a) {
+void drawMinimap(UI& ui, const Minimap& map, const glm::vec3& riderPos, float bearing, bool northUp, float a,
+                 const Landmarks* lm) {
     if (!map.valid()) return;
     const float s = ui.scale();
     glm::vec4 box = minimapRect(ui.width(), ui.height());
@@ -297,6 +393,8 @@ void drawMinimap(UI& ui, const Minimap& map, const glm::vec3& riderPos, float be
             ui.poly(q, 4, fade(kMuted, a));
         }
     }
+
+    if (lm) drawMinimapLandmarks(ui, *lm, glm::vec2(cx, cy), R, ring, radiusMeters, riderPos, rot, a);
 
     // Seta do ciclista no centro: para cima em heading-up; rodada do rumo em north-up.
     float ang = northUp ? glm::radians(bearing) : 0.0f;

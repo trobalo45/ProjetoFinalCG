@@ -23,6 +23,7 @@ class UI;
 class Minimap;
 class Ride;
 class Trail;
+class Landmarks;
 
 namespace Hud {
 
@@ -81,7 +82,10 @@ std::string headingLabel(float bearing);
 
 // Minimapa + bussola. riderPos: posicao atual do ciclista (o mapa compensa o
 // que andou desde a ultima atualizacao do FBO); bearing: rumo em graus.
-void drawMinimap(UI& ui, const Minimap& map, const glm::vec3& riderPos, float bearing, bool northUp, float alpha);
+// landmarks (Fase 9, opcional): pontos de referencia no mapa (setas no bordo
+// para os que estao fora do circulo) e a Torre na bussola.
+void drawMinimap(UI& ui, const Minimap& map, const glm::vec3& riderPos, float bearing, bool northUp, float alpha,
+                 const Landmarks* landmarks = nullptr);
 
 // Retangulo (x, y, w, h) ocupado pelo minimapa (para os outros elementos nao o taparem).
 glm::vec4 minimapRect(float fbW, float fbH);

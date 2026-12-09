@@ -1148,6 +1148,43 @@ Leitura:
 - **Museu de Lanifícios**: **ambíguo**. O OSM tem dois "Museu dos Lanifícios", os dois núcleos do museu: way 451867826 (Real Fábrica Veiga) e way 1421512934 (Real Fábrica dos Panos), a ~100 m um do outro. Basta escolher um (mudar o seletor) para entrar.
 - **Hospital Pêro da Covilhã** (way 358193659): encontrado, mas **fora do recorte**, 148 m a leste do bordo (X = 54 500, o recorte acaba em 54 352). Fica em `outside_crop`.
 
+### 3. Pontos de referência na app (`src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`)
+**Leitura.** `Landmarks::load` lê `assets/real/landmarks.json` com um leitor de JSON mínimo (`Json.{h,cpp}`: objetos, listas, texto com `\uXXXX` → UTF-8, números). O leitor da Fase 8 só sabia ler pares planos `"chave": número`. A altura de cada ponto vem do terreno, como a do trilho. O JSON guarda o centro do recorte, e a app só o usa se for igual ao do terreno carregado: as coordenadas locais não servem para outro recorte. A "Partida" e a "Chegada" vêm do próprio trilho (primeira e última amostra), por isso também existem no terreno provisório.
+
+**Minimapa e bússola** (`Hud::drawMinimap`).
+- Os pontos **não** vão para o FBO. São desenhados pela UI 2D por cima, com a regra das marcas da bússola: rumo `b = atan2(Δx, −Δz)` visto do ciclista, posição `c + (d/raio)·R·(sin(b − rot), −cos(b − rot))`. Assim os **nomes ficam sempre direitos**, também em heading-up, e a posição é a do frame (o FBO só é refeito a 20 Hz).
+- Dentro do círculo: disco e nome. Fora: uma **seta no bordo**, na direção do ponto, com "nome distância" junto a ela se houver lugar.
+- A **Torre** (fora do recorte) é um losango laranja no **anel da bússola**, na direção real, com "Torre 8,0 km".
+- Primeiro desenham-se as formas e o lugar delas fica reservado. Depois cada nome procura o primeiro lugar livre: junto ao bordo, ou um pouco mais para dentro, e sempre dentro do círculo. Se não houver lugar, fica só a seta. Sem isto, a cidade inteira (5 pontos na mesma direção, a 2–3 km) dava nomes uns por cima dos outros.
+- Como todos os pontos ficam a **≥ 1,7 km do trilho** e o minimapa mostra ~350 m de raio, no percurso real só a Partida e a Chegada aparecem dentro do círculo. Os outros aparecem como setas.
+
+**Mapa da pausa.** Os pontos são projetados com a mesma `projection · view` da vista de cima (incluindo o lens shift), e desenham-se discos e nomes. Com a tecla X ligada, o enquadramento também inclui os pontos de referência (a cidade fica ~2 km a leste do trilho e as Penhas a norte). No canto inferior direito: "Terreno: DGT, LiDAR 2 m (CC BY 4.0) · Pontos: © OpenStreetMap contributors (ODbL)".
+
+**Mundo 3D** (`Landmarks::renderPoles`, `drawLabels3D`).
+- Cada ponto tem um **poste fino de 60 m** com uma "cabeça" em losango (alfinete). É um **billboard** que roda só à volta do eixo vertical: o lado do quad é horizontal e perpendicular à direção da câmara.
+- A largura é constante no ecrã: 1 px à distância `d` mede `2d / (H · P[1][1])` m, com `P[1][1] = 1/tan(fov/2)`.
+- Desenha-se com o shader do mapa, que **não tem nevoeiro**, por isso vê-se **por cima da neblina**. Usa alpha, depth test (um monte à frente tapa-o) e não escreve profundidade.
+- Desvanece entre 6,75 e 9 km.
+- O nome (com a distância) é texto da UI no topo projetado. Fica escondido se o terreno tapar o segmento câmara → topo do poste. Esse segmento é amostrado em `u = (k/96)²`, mais denso perto da câmara: com passos iguais de 47 m, uma encosta a 20 m deixava passar nomes de postes tapados (corrigido e verificado em s = 7087 m).
+- O trilho vê a UBI (Pólo I) a 2,3 km por volta de s = 1,1 km, e a Câmara e a Estação na descida final.
+
+**Tecla X** (livre: estavam ocupadas Tab V N U P W S + − Espaço Backspace L A D E Q M K B T G F R H I O Esc Enter): mostra ou esconde tudo (mapas, bússola, 3D). Aparece no menu e no H, gerada da tabela do `Input`. `--no-landmarks` faz o mesmo nas imagens.
+
+**Menu inicial.** O subtítulo diz onde é o trilho: "Covilhã — Água Alta · 9,4 km · terreno LiDAR DGT 2 m". Por baixo: "Partida: 40,28666° N, 7,53081° O · 1039 m".
+- O comprimento é o do trilho **assente** (9,42 km). O Wikiloc indica ~9,8 km porque mede o GPX bruto (9,86 km em 2D), com as idas e voltas e o emaranhado final que a limpeza tirou (Fase 8).
+- As coordenadas vêm de `Geo::pttm06ToLatLon`, a **inversa da Mercator Transversa** (GRS80, séries de Snyder 1987) com os parâmetros do PT-TM06. A app não depende do pyproj. Conferida com o pyproj em 6 pontos, até 250 km da origem: erro **< 0,1 mm**.
+
+**Custo** (`--bench`, terreno real, mesmo ponto): sem HUD 253–256 FPS; HUD com o minimapa a 20 Hz 237–238 FPS, com ou sem pontos de referência (`--no-landmarks`: 237 FPS). Os 7 postes e ~15 etiquetas não se medem. É o mesmo nível da Fase 8 (234 FPS com HUD).
+
+**Imagens antigas.** As linhas da Fase 8 do `make screenshots` levam `--no-landmarks` e continuam iguais píxel a píxel (HUD, 3.ª pessoa). Mudam, como esperado, o menu (subtítulo e a linha da tecla X) e a pausa (atribuição). As das fases 1–7 (provisório) também ficam iguais (Fase 4, fim da Fase 7).
+
+**Screenshots:**
+- `docs/fase9_menu.jpg`;
+- `docs/fase9_minimapa_pontos.jpg` (início do trilho: Partida dentro do círculo, setas para a cidade e as Penhas, a Torre no anel);
+- `docs/fase9_hud_terceira_pessoa.jpg`;
+- `docs/fase9_pausa_pontos.jpg`;
+- `docs/fase9_marcador_3d_ubi.jpg` (s = 1,1 km: os postes da UBI, da Câmara e de Santa Maria, a 2,3–2,6 km, por cima da neblina).
+
 ---
 
 ## Checklist do enunciado
@@ -1238,6 +1275,8 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Menu de pausa (Esc) com resumo e vista de cima ortográfica (mesma cena, outra view/projection) + trilho como mapa | `CameraMode::TopDown`, `Camera::topDown`, `src/TrailMap.{h,cpp}`, `Menus::drawPause` | Esc, `--screenshot-pause` |
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
+| Pontos de referência reais (OpenStreetMap): minimapa (setas no bordo), bússola (Torre), mapa da pausa, postes 3D com nome; coordenadas da partida no menu | `src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`, `tools/osm_landmarks.py` | X, `--no-landmarks`, `make landmarks` |
+| Spline cúbica natural do professor (C2) com comparação à Catmull-Rom | `src/NaturalCubicSpline.{h,cpp}`, `tools/compare_splines.py` | `--spline natural|catmull`, T (verde = a outra) |
 | Terreno e trilho reais (MDT DGT + GPX Wikiloc), com pipelines Python reprodutíveis | `tools/dem_to_heightmap.py`, `tools/gpx_to_trail.py`, `Terrain` (JSON), `Trail::loadReference` | `--terrain real|provisorio`, `make real-terrain`, `make real-trail` |
 | Aspeto do terreno real: relva seca por ruído fBm, rocha triplanar nas encostas | `terrain.frag` (`uRealLook`) | sempre, no terreno real |
 | Livery UBI da bicicleta ("bake" de posições em espaço UV + autocolantes projetados em 3D) | `tools/livery_bike/`, `assets/bike/bike_base_color_ubi.png` | U, `--no-livery` |

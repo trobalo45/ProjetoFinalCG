@@ -25,6 +25,7 @@
  *   --screenshot-hud f.jpg     jogo com o HUD (ciclista a 40% do trilho, ou no --follow)
  *   --screenshot-end f.jpg     painel de fim do trilho (resultados)
  *   --no-hud / --north-up      HUD escondido (tecla I) / minimapa com o norte para cima (tecla O)
+ *   --no-landmarks             sem pontos de referencia (tecla X)
  *   --minimap-hz x             atualizacoes do minimapa por segundo (0 = todos os frames)
  *   --bench                    mede os FPS com e sem minimapa (sem vsync) e sai
  *   --size LxA                 tamanho da janela em pontos (por omissao 1280x800)
@@ -50,7 +51,9 @@
 #include "Camera.h"
 #include "CameraTransition.h"
 #include "GameState.h"
+#include "Geo.h"
 #include "Hud.h"
+#include "Landmarks.h"
 #include "Menus.h"
 #include "Minimap.h"
 #include "Ride.h"
@@ -244,6 +247,7 @@ int main(int argc, char** argv) {
     Shot shot = Shot::None;
     TrailMode mode = TrailMode::Mask;
     bool showDebug = false, carve = false, showSky = true;
+    bool showLandmarks = true;  // X (Fase 9)
     float followAt = -1.0f;  // --follow: < 0 = nao usado
     float lateralAt = 0.0f;  // --lateral
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
@@ -265,6 +269,7 @@ int main(int argc, char** argv) {
         else if (a == "--screenshot-hud" && hasNext) { shot = Shot::Hud; shotPath = argv[++i]; }
         else if (a == "--screenshot-end" && hasNext) { shot = Shot::End; shotPath = argv[++i]; }
         else if (a == "--no-hud") showHud = false;
+        else if (a == "--no-landmarks") showLandmarks = false;
         else if (a == "--north-up") northUp = true;
         else if (a == "--minimap-hz" && hasNext) minimapHz = std::stof(argv[++i]);
         else if (a == "--bench") bench = true;
@@ -375,6 +380,38 @@ int main(int argc, char** argv) {
             glm::vec3 p0 = trail.pointAt(0.0f);
             std::printf("Inicio do trilho: local (%.1f, %.1f) = EPSG:3763 (%.1f, %.1f), altitude %.2f m\n", p0.x, p0.z,
                         cfg.centerX + p0.x, cfg.centerY - p0.z, p0.y);
+        }
+
+        // Pontos de referencia reais (Fase 9, OpenStreetMap) + partida/chegada.
+        // Ao lado do heightmap real: assets/real/landmarks.json (so serve para o
+        // recorte com o mesmo centro; Landmarks::load confirma-o).
+        Landmarks landmarks;
+        if (cfg.georeferenced) landmarks.load("assets/real/landmarks.json", terrain);
+        landmarks.setTrailEnds(trail);
+        // Menu inicial: onde e (nome do trilho, comprimento, fonte do terreno) e as
+        // coordenadas da partida (EPSG:3763 -> lat/lon, Geo::pttm06ToLatLon).
+        {
+            char l1[160], l2[160];
+            auto comma = [](char* s) {
+                for (; *s; ++s)
+                    if (*s == '.') *s = ',';
+            };
+            glm::vec3 p0 = trail.pointAt(0.0f);
+            if (cfg.georeferenced) {
+                double lat, lon;
+                Geo::pttm06ToLatLon(cfg.centerX + p0.x, cfg.centerY - p0.z, lat, lon);
+                std::snprintf(l1, sizeof l1, "%s · %.1f km · terreno LiDAR DGT 2 m",
+                              realSet ? "Covilhã — Água Alta" : "Trilho real", trail.stats().length / 1000.0f);
+                std::snprintf(l2, sizeof l2, "Partida: %.5f° %s, %.5f° %s · %.0f m", std::fabs(lat), lat >= 0 ? "N" : "S",
+                              std::fabs(lon), lon >= 0 ? "E" : "O", p0.y);
+            } else {
+                std::snprintf(l1, sizeof l1, "Terreno provisório (gerado) · %.1f km", trail.stats().length / 1000.0f);
+                std::snprintf(l2, sizeof l2, "Computação Gráfica — UBI");
+            }
+            comma(l1);
+            comma(l2);
+            Menus::setPlace(l1, l2);
+            std::printf("Menu: %s | %s\n", l1, l2);
         }
 
         TrailMask mask;
@@ -732,6 +769,10 @@ int main(int argc, char** argv) {
                 showHud = !showHud;
                 std::printf("HUD %s\n", showHud ? "visivel" : "escondido");
             }
+            if (Input::wasPressed(Action::ToggleLandmarks)) {
+                showLandmarks = !showLandmarks;
+                std::printf("Pontos de referencia: %s\n", showLandmarks ? "visiveis" : "escondidos");
+            }
             if (Input::wasPressed(Action::ToggleNorthUp) && playing) {
                 northUp = !northUp;
                 std::printf("Minimapa: %s para cima\n", northUp ? "norte" : "rumo");
@@ -822,6 +863,13 @@ int main(int argc, char** argv) {
                     dxMax = std::max(dxMax, std::fabs(smp.pos.x - c.x));
                     dzMax = std::max(dzMax, std::fabs(smp.pos.z - c.z));
                 }
+                // Com os pontos de referencia ligados (X), o mapa tambem os enquadra
+                // (a cidade fica ~2 km a leste do trilho).
+                if (showLandmarks)
+                    for (const Landmark& l : landmarks.places()) {
+                        dxMax = std::max(dxMax, std::fabs(l.pos.x - c.x));
+                        dzMax = std::max(dzMax, std::fabs(l.pos.z - c.z));
+                    }
                 glm::vec4 panel = Menus::pausePanel(float(fbW0), float(fbH0));
                 float aspect = float(fbW0) / float(std::max(fbH0, 1));
                 float left = 2.0f * (panel.x + panel.z) / float(std::max(fbW0, 1)) - 1.0f;  // NDC do fim do painel
@@ -993,6 +1041,14 @@ int main(int argc, char** argv) {
                 glDepthFunc(GL_LESS);
             }
 
+            // Pontos de referencia no mundo (Fase 9): postes finos, transparentes e
+            // sem nevoeiro, depois da skybox (misturam-se com o ceu por tras).
+            const bool worldMarkers = showLandmarks && (gs.is(AppState::Playing) || gs.is(AppState::Transition));
+            if (worldMarkers) {
+                float a = gs.is(AppState::Transition) ? CameraTransition::ease(gs.timeInState() / kTransitionTime) : 1.0f;
+                landmarks.renderPoles(*programs.map, proj * camera.view(), camera.position(), proj[1][1], float(fbH), a);
+            }
+
             if (bench) gpuScene.end();
 
             // Debug por cima de tudo: sem depth test.
@@ -1018,6 +1074,13 @@ int main(int argc, char** argv) {
             // ---- UI 2D por cima da cena ----
             // O clique do rato e lido (e consumido) sempre, para nao ficar guardado.
             bool clicked = Input::mouseClicked();
+            // Nomes dos pontos de referencia no mundo 3D: com o HUD escondido (I)
+            // desenham-se aqui; com o HUD, no mesmo lote (por baixo do minimapa).
+            if (showLandmarks && gs.is(AppState::Playing) && !hudOn) {
+                ui.begin(fbW, fbH, glm::vec2(-1), false, false);
+                landmarks.drawLabels3D(ui, proj * camera.view(), camera.position(), terrain, 1.0f);
+                ui.end();
+            }
             if (gs.is(AppState::Menu)) {
                 ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
                 if (Menus::drawStart(ui, 1.0f) && gs.go(AppState::Transition)) beginTransition(TransFrom::Menu);
@@ -1031,6 +1094,8 @@ int main(int argc, char** argv) {
                 sum.altitude = trail.pointAt(ride.s, ride.lateral).y;
                 lastSummary = sum;
                 ui.begin(fbW, fbH, shot == Shot::None ? Input::cursorPos() : glm::vec2(-1), Input::mouseDown(), clicked);
+                if (showLandmarks) landmarks.drawOnMap(ui, proj * camera.view(), 1.0f);
+                Landmarks::drawAttribution(ui, cfg.georeferenced, 1.0f);
                 Menus::PauseChoice choice = Menus::drawPause(ui, sum, 1.0f);
                 ui.end();
                 if (choice == Menus::PauseChoice::Continue && gs.go(AppState::Playing)) camera = savedCamera;
@@ -1066,7 +1131,8 @@ int main(int argc, char** argv) {
                 glm::vec3 rp = bike.loaded() ? bike.toWorld(glm::vec3(0.6f, 0.0f, 0.0f)) : trail.pointAt(ride.s);
                 glm::vec3 rd = bike.loaded() ? bike.forward() : trail.tangentAt(ride.s);
                 ui.begin(fbW, fbH, glm::vec2(-1), false, false);
-                Hud::drawMinimap(ui, minimap, rp, Hud::bearingDeg(rd), northUp, a);
+                if (showLandmarks) landmarks.drawLabels3D(ui, proj * camera.view(), camera.position(), terrain, a);
+                Hud::drawMinimap(ui, minimap, rp, Hud::bearingDeg(rd), northUp, a, showLandmarks ? &landmarks : nullptr);
                 Hud::drawDataPanel(ui, hudDisplay, stats, ride.paused || ride.finished ? 0.0f : ride.speed,
                                    trail.pointAt(ride.s, ride.lateral).y, ride.s, trail.length(), a);
                 Hud::drawProfile(ui, profile, ride.s, a);
