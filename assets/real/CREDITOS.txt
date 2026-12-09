@@ -46,3 +46,7 @@ Modelos das arvores (Fase 10): Kenney "Nature Kit" 2.1 (www.kenney.nl), licenca
   CC0 1.0 (assets/trees/kenney/License.txt): tree_pineTallA_detailed (pinheiro) e
   tree_oak (folhosa). Normalizados e com as cores trocadas por tools/prepare_trees.py
   (assets/trees/pine.mesh, broadleaf.mesh).
+
+Chao do pinhal (Fase 10): ambientCG "Ground077" (caruma e pinhas), licenca CC0 1.0
+  (https://ambientcg.com/view?id=Ground077), so o mapa de cor 1K:
+  assets/textures/pineforest_color.jpg.

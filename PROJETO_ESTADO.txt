@@ -79,7 +79,8 @@ Ainda não sabemos se são obrigatórios (perguntar ao professor).
                        --no-hud, --north-up, --minimap-hz x, --bench,
                        --screenshot-end f.jpg, --terrain real|provisorio,
                        --spline natural|catmull, --no-trees,
-                       --tree-lod m, --tree-dist m, --screenshot-aerial f.jpg,
+                       --no-forest, --tree-lod m, --tree-dist m,
+                       --screenshot-aerial f.jpg,
                        --top-size m (zoom do --screenshot-top com --follow),
                        --screenshot[-top|-ground] f.png
 - Bicicleta (só para regenerar as peças): make bike  (precisa do Blender:
@@ -381,6 +382,13 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
       declive a mudar de cor; perfil a avançar); redimensionar a janela
       com o HUD; chegar ao fim sem loop (painel de resultados, Recomeçar,
       Menu inicial, Enter); FPS no título com e sem HUD (I)
+  [ ] Fase 10: J (árvores) no jogo e no menu; andar no pinhal (s 0–1,5 km e
+      4,6 km): vento nas copas, passagem modelo/impostor a ~160 m sem piscar
+      (andar devagar e olhar para uma árvore a essa distância), câmara livre
+      (Tab) a voar sobre a floresta, FPS no título com e sem árvores; o
+      aspeto do pinheiro low-poly (o pinheiro-bravo real tem a copa mais
+      irregular); menu e transição com o pinhal; minimapa e pausa com as
+      manchas verde-escuras
   [ ] Fase 9: a Torre no anel da bússola a acompanhar o rumo (heading-up e
       north-up); nomes no mapa da pausa; --spline catmull vs natural a andar
       (inclinação nas curvas)
@@ -392,7 +400,9 @@ POR TESTAR À MÃO (só foi testado por screenshots/testes automáticos)
 PRÓXIMO
   [x] Fase 9, parte 3 — pontos de referência na app (minimapa com setas,
       Torre na bússola, mapa da pausa, postes 3D, tecla X, menu com o local)
-  [ ] Fase 10 — vegetação a partir do MDS − MDT (ver NOTAS.md, Fase 8)
+  [x] Fase 10 — árvores e floresta reais do LiDAR (282 mil, instancing, LOD,
+      impostores, vento, chão do pinhal, manchas nos mapas)
+  [ ] Próximo: a combinar (README, relatório, extras)
 
 
 --------------------------------------------------------------------------
@@ -411,9 +421,8 @@ Fase 7  FEITA: HUD (minimapa por FBO + bússola, painel, perfil, fim).
         Texto: já existe (Font/UI, stb_truetype, Fase 6).
 Fase 8  FEITA: dados reais (DGT → PNG 16 bits + JSON; GPX → pontos).
 Fase 9  FEITA: spline do professor + pontos de referência da Covilhã (OSM).
-Depois  Vegetação: árvores onde MDS − MDT > 2 m (o MDS cobre 68% do
-        recorte e 100% do trilho; 86% do trilho tem copas a < 20 m),
-        com instancing (cap. 10).
+Fase 10 FEITA: árvores reais (CHM = MDS − MDT, OSM para os edifícios), com
+        instancing, LOD/impostores, vento e chão do pinhal.
 Depois  Outros extras, conforme o tempo:
           texturas por altitude/declive (Cookbook cap. 5 multitex)
           velocidade dependente do declive
@@ -576,3 +585,9 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              albedo + normal, alpha-to-coverage), vento no vertex shader; tecla J,
              --no-trees/--tree-lod/--tree-dist/--screenshot-aerial; --bench com
              árvores (252 FPS com HUD; 72 FPS sem impostores).
+09 dez 2026  Fase 10, parte 3: chão do pinhal no terrain.frag (caruma ambientCG
+             Ground077 CC0 + sombra aproximada das copas, a partir de canopy.png),
+             pinhal como manchas verde-escuras no minimapa e na pausa, menu sem as
+             árvores a < 30 m da câmara (o pinhal fica no fundo), --no-forest
+             para as imagens antigas; screenshots da Fase 10; --bench final
+             (236 FPS com HUD e árvores; 55 FPS sem impostores). Fase 10 concluída.

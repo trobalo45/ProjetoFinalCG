@@ -64,6 +64,7 @@ public:
     float maxDistance = 3000.0f;  // m: alem disto nao ha arvores (o chao do pinhal continua)
     float farFade = 600.0f;       // m: desvanecimento antes de maxDistance
     float blockSize = 128.0f;     // m
+    float nearCull = 0.0f;        // m: arvores mais perto da camara escondidas (menu); 0 = nenhuma
     float windAmp = 0.012f;       // fracao da altura que o topo oscila
     glm::vec2 windDir = glm::normalize(glm::vec2(0.8f, 0.6f));
 

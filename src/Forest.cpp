@@ -204,6 +204,7 @@ bool Forest::bakeImpostors(GLSLProgram& prog) {
     bool ok = true;
     prog.use();
     prog.setUniform("uBake", true);
+    prog.setUniform("uNearCull", 0.0f);
     for (Species& sp : species_) {
         GLuint* texs[2] = {&sp.albedo, &sp.normal};
         for (GLuint* t : texs) {
@@ -305,6 +306,7 @@ void Forest::render(GLSLProgram& tp, GLSLProgram& ip, const glm::mat4& view, con
     tp.setUniform("uWindDir", windDir);
     tp.setUniform("uWindAmp", windAmp);
     tp.setUniform("uLodRange", lod);
+    tp.setUniform("uNearCull", nearCull);
     for (int s = 0; s < 2; ++s) {
         Species& sp = species_[s];
         tp.setUniform("uLeafColor", sp.leaf);

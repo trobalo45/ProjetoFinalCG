@@ -1307,7 +1307,7 @@ O pinheiro do kit é um cone em camadas (tipo abeto). O pinheiro-bravo tem a cop
 - A amplitude é de 1,2% da altura no topo: ~18 cm num pinheiro de 15 m.
 - Há duas frequências para não parecer um pêndulo, e uma **fase por árvore** para a floresta não balançar em sincronia.
 
-**Desempenho** (`--bench`, 2560×1600, MSAA 4×, Apple M5, bicicleta, terreno real, s = 1 km junto ao pinhal, 400 frames por linha):
+**Desempenho, antes do chão do pinhal** (parte 3; a tabela final está lá) (`--bench`, 2560×1600, MSAA 4×, Apple M5, bicicleta, terreno real, s = 1 km junto ao pinhal, 400 frames por linha):
 | configuração | frame | FPS | modelos | impostores (enviados) | draw calls |
 |---|---|---|---|---|---|
 | sem HUD, sem árvores | 3,99 ms | 250 | — | — | — |
@@ -1330,6 +1330,45 @@ Leitura (pergunta de defesa: "como se desenham centenas de milhares de árvores?
 **Carregamento:** as árvores (ler 282 mil registos, alturas no terreno, ordenar por bloco, VBOs e atlas dos impostores) levam **22 ms**, ou 187 ms na primeira execução (ficheiro fora da cache do disco). O arranque inteiro até ao primeiro frame leva **~575 ms**, igual sem árvores (`Arranque: … ms` na consola).
 
 **Tecla J** (estava livre; está no menu e no H): mostra ou esconde as árvores. `--no-trees`, `--tree-lod m` e `--tree-dist m` servem para screenshots e testes. `--screenshot-aerial f.jpg --follow s` dá uma vista de "drone" oblíqua sobre um ponto do trilho.
+
+### 3. Chão do pinhal, mapas e menu
+**Chão do pinhal** (`terrain.frag`). `canopy.png` (cobertura das copas do CHM, 4 m/px, na grelha do heightmap) diz, em cada ponto do terreno, quanta copa tem por cima. Com `forest = smoothstep(0,12, 0,55, cobertura)`:
+- **Textura de caruma**: ambientCG **Ground077** (CC0), com caruma e pinhas, a 5 m, mais uma 2.ª escala contra a repetição. A fotografia é laranja, por isso fica menos saturada e mais escura, misturada a 75% (deixa passar algum verde).
+- **Sombra aproximada das copas**: o sol direto é multiplicado por `1 − 0,45·forest` e o céu (ambiente) por `1 − 0,25·forest`. **Não é shadow mapping**: não há sombras projetadas pelas árvores nem dependência da posição do sol. É só "aqui há copas por cima, logo chega menos luz", com a transição suave do próprio CHM. Ao longe (onde as árvores já desvaneceram, depois dos 3 km) é isto que continua a mostrar a floresta.
+- A textura é lida virada na vertical pelo `loadTexture`, e o shader compensa. O texel do vértice i é `(i + 0,5)/n`.
+
+**Minimapa e mapa da pausa:** com `uMapView` (FBO do minimapa e vista de cima da pausa), o terreno fica **verde-escuro** onde há copa (`smoothstep(0,10, 0,45, cobertura)`), em vez da caruma e da sombra. As árvores não são desenhadas nessas vistas: vistas de cima, os impostores ficam de lado, e o minimapa a 20 Hz não precisa delas.
+
+**Menu e transição:** o início do trilho está mesmo ao lado do pinhal denso, e a copa de um pinheiro logo atrás da bicicleta tapava o fundo todo do menu. No menu escondem-se as árvores a **menos de 30 m da câmara**, com a mesma passagem por dithering. O pinhal mais atrás fica no enquadramento. Na transição, esse raio desce de 30 m a 0 com o mesmo *ease* da câmara, e a câmara passa por cima do pinhal.
+
+**`--no-forest`:** sem árvores **nem** chão do pinhal, ou seja, a Fase 10 desligada. As linhas das Fases 8 e 9 do `make screenshots` levam-no e continuam a reproduzir-se: 3.ª pessoa e debug da Fase 9 iguais píxel a píxel. O HUD da Fase 8 só difere no disco da Partida, que saiu do minimapa na parte 0. A tecla **J** esconde só as árvores.
+
+**Desempenho final** (`--bench`, mesmas condições da parte 2, com o chão do pinhal):
+| configuração | frame | FPS | modelos | impostores (enviados) | draw calls |
+|---|---|---|---|---|---|
+| sem HUD, sem árvores | 4,54 ms | 220 | — | — | — |
+| sem HUD, árvores (LOD 160 m, máx. 3 km) | 4,07 ms | 246 | 1090 | 35 454 | 709 |
+| HUD, sem árvores | 4,79 ms | 209 | — | — | — |
+| **HUD, árvores (LOD 160 m, máx. 3 km)** | **4,23 ms** | **236** | 1056 | 30 120 | 655 |
+| HUD, árvores, LOD 80 m | 4,27 ms | 234 | 986 | 30 821 | 667 |
+| HUD, árvores, LOD 300 m | 4,21 ms | 237 | 1882 | 33 891 | 695 |
+| HUD, árvores, máx. 1,5 km | 4,07 ms | 246 | 1154 | 12 581 | 225 |
+| HUD, árvores, máx. 5 km | 4,50 ms | 222 | 960 | 109 399 | 1339 |
+| **HUD, só modelos 3D até 3 km (sem impostores)** | **18,32 ms** | **55** | 102 541 | — | 1099 |
+
+- O chão do pinhal custa ~0,5 ms: duas leituras de textura a mais por fragmento do terreno (4,35 → 4,79 ms sem árvores).
+- Com HUD, bicicleta e árvores: **236 FPS** (o alvo era ≥ 60).
+- **Sem impostores: 55 FPS**, abaixo do alvo: é aqui que se vê para que servem.
+- Com 5 km de distância máxima já se nota o custo dos ~110 mil quads (+0,3 ms).
+
+**Screenshots:**
+- `docs/fase10_primeira_pessoa_pinhal.jpg` (s = 4,6 km, o troço com mais árvores dos dois lados);
+- `fase10_terceira_pessoa_pinhal.jpg` (s = 2,3 km);
+- `fase10_aereo_floresta.jpg` (`--screenshot-aerial`, s = 600 m: pinhal real ao lado do trilho, chão escurecido);
+- `fase10_minimapa_floresta.jpg` (manchas verde-escuras);
+- `fase10_pausa_floresta.jpg`;
+- `fase10_menu.jpg`;
+- `fase10_chm_arvores.jpg` (debug da parte 1).
 
 ---
 
@@ -1422,6 +1461,7 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Transição menu → jogo (Bézier cúbica + slerp de quaterniões, ease-in-out, sem atravessar o terreno) | `src/CameraTransition.{h,cpp}`, `Camera::pose/setPose` | "Iniciar trilho", `--screenshot-transition` |
 | Menu inicial (UI com stb_truetype, câmara de apresentação com lens shift) | `src/Menus.{h,cpp}`, `src/UI.{h,cpp}`, `src/Font.{h,cpp}`, `Camera::showcase` | `make run`, `--screenshot-menu` |
 | Pontos de referência reais (OpenStreetMap): mapa da pausa e Torre na bússola; coordenadas da partida no menu (os marcadores do minimapa e os postes 3D da Fase 9 saíram na Fase 10) | `src/Landmarks.{h,cpp}`, `src/Json.{h,cpp}`, `src/Geo.{h,cpp}`, `tools/osm_landmarks.py` | Esc (pausa), `make landmarks` |
+| Árvores reais do LiDAR (CHM = MDS − MDT, sem edifícios OSM, deteção de topos): 282 mil, instancing por blocos, LOD modelo/impostor com dithering, alpha-to-coverage, vento; chão do pinhal e manchas nos mapas | `tools/canopy.py`, `tools/prepare_trees.py`, `src/Forest.{h,cpp}`, `shaders/tree.*`, `shaders/impostor.*`, `terrain.frag` | J, `--no-trees`, `--no-forest`, `--tree-lod`, `--tree-dist`, `make trees` |
 | Spline cúbica natural do professor (C2) com comparação à Catmull-Rom | `src/NaturalCubicSpline.{h,cpp}`, `tools/compare_splines.py` | `--spline natural|catmull`, T (verde = a outra) |
 | Terreno e trilho reais (MDT DGT + GPX Wikiloc), com pipelines Python reprodutíveis | `tools/dem_to_heightmap.py`, `tools/gpx_to_trail.py`, `Terrain` (JSON), `Trail::loadReference` | `--terrain real|provisorio`, `make real-terrain`, `make real-trail` |
 | Aspeto do terreno real: relva seca por ruído fBm, rocha triplanar nas encostas | `terrain.frag` (`uRealLook`) | sempre, no terreno real |

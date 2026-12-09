@@ -41,6 +41,7 @@
  *   --view first|third         camara do trilho em 1a ou 3a pessoa (como a tecla V)
  *   --no-bike                  sem bicicleta (como a tecla N): camara do enunciado (3.1)
  *   --no-trees                 sem arvores (como a tecla J)
+ *   --no-forest                sem arvores NEM chao do pinhal (imagens das Fases 8-9)
  *   --tree-lod m / --tree-dist m  distancia modelo -> impostor / distancia maxima das arvores
  *   --no-livery                bicicleta com as cores originais (como a tecla U)
  *
@@ -259,6 +260,7 @@ int main(int argc, char** argv) {
     float speedAt = -1.0f;   // --speed (km/h): < 0 = nao usado
     bool showBike = true, thirdPerson = false, noLivery = false;
     bool showTrees = true;                       // J (Fase 10)
+    bool noForest = false;                       // --no-forest: sem arvores nem chao do pinhal
     float treeLod = -1.0f, treeDist = -1.0f;     // --tree-lod / --tree-dist (< 0: os do Forest)
     int winW = 1280, winH = 800;
     float transitionAt = 0.5f;  // --transition-at
@@ -290,6 +292,7 @@ int main(int argc, char** argv) {
         else if (a == "--view" && hasNext) thirdPerson = std::string(argv[++i]) == "third";
         else if (a == "--no-bike") showBike = false;
         else if (a == "--no-trees") showTrees = false;
+        else if (a == "--no-forest") noForest = true;
         else if (a == "--tree-lod" && hasNext) treeLod = std::stof(argv[++i]);
         else if (a == "--tree-dist" && hasNext) treeDist = std::stof(argv[++i]);
         else if (a == "--no-livery") noLivery = true;
@@ -433,6 +436,16 @@ int main(int argc, char** argv) {
         GLuint dirtTex = Texture::loadTexture("assets/textures/dirt_color.jpg");
         // Terreno real (Fase 8): rocha (xisto) e relva seca (ambientCG, CC0).
         GLuint rockTex = Texture::loadTexture("assets/textures/rock_color.jpg");
+        // Chao do pinhal (Fase 10): cobertura das copas (tools/canopy.py) e caruma.
+        GLuint forestFloorTex = Texture::loadTexture("assets/textures/pineforest_color.jpg");
+        GLuint canopyTex = cfg.georeferenced && !noForest ? Texture::loadTexture("assets/real/canopy.png") : 0;
+        GLint canopyN = 1;  // pixeis de lado (= vertices do heightmap)
+        if (canopyTex) {
+            glBindTexture(GL_TEXTURE_2D, canopyTex);
+            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &canopyN);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
         GLuint dryTex = Texture::loadTexture("assets/textures/drygrass_color.jpg");
         const bool realLook = cfg.georeferenced;
         // Desvanecimento junto ao bordo do mapa: ate 1.5 km, mas nunca mais do que
@@ -452,7 +465,7 @@ int main(int argc, char** argv) {
         // terreno real (as coordenadas sao as do recorte). Tempo de carregamento
         // medido (ficheiro + alturas + VBOs + atlas dos impostores).
         Forest forest;
-        if (cfg.georeferenced) {
+        if (cfg.georeferenced && !noForest) {
             double t0 = glfwGetTime();
             if (forest.load("assets/real/trees.bin", "assets/trees/pine.mesh", "assets/trees/broadleaf.mesh", terrain) &&
                 forest.bakeImpostors(*programs.tree)) {
@@ -632,6 +645,17 @@ int main(int argc, char** argv) {
             tp.setUniform("uRockTiling", 6.0f);
             tp.setUniform("uDryTiling", 8.0f);
             tp.setUniform("uAltRange", glm::vec2(terrain.minHeight(), terrain.maxHeight()));
+            glActiveTexture(GL_TEXTURE6);
+            glBindTexture(GL_TEXTURE_2D, canopyTex);
+            glActiveTexture(GL_TEXTURE7);
+            glBindTexture(GL_TEXTURE_2D, forestFloorTex);
+            glActiveTexture(GL_TEXTURE0);
+            tp.setUniform("uHasCanopy", canopyTex != 0);
+            tp.setUniform("uCanopyTex", 6);
+            tp.setUniform("uCanopySize", float(canopyN));
+            tp.setUniform("uForestFloorTex", 7);
+            tp.setUniform("uForestTiling", 5.0f);
+            tp.setUniform("uMapView", false);
         };
         bool minimapFullTerrain = false;  // --bench: comparar com o terreno inteiro
 
@@ -1007,6 +1031,7 @@ int main(int argc, char** argv) {
                 mp.use();
                 setSceneUniforms(mp, minimap.view(rc), minimap.projection(), rc + glm::vec3(0, 3000, 0), noFog);
                 setTerrainUniforms(mp);
+                mp.setUniform("uMapView", true);  // o pinhal como manchas verde-escuras
                 const float h = 0.5f * minimap.sideMeters + 20.0f;
                 if (minimapFullTerrain) {
                     terrain.render();
@@ -1045,6 +1070,7 @@ int main(int argc, char** argv) {
             tp.use();
             setSceneUniforms(tp, camera, proj, fog);
             setTerrainUniforms(tp);
+            tp.setUniform("uMapView", gs.is(AppState::Paused));  // vista de cima da pausa = mapa
             terrain.render();
 
             // Fita: 5 cm acima do terreno + glPolygonOffset. O offset puxa a
@@ -1084,6 +1110,12 @@ int main(int argc, char** argv) {
                 setSceneUniforms(ep, camera, proj, fog);
                 ip.use();
                 setSceneUniforms(ip, camera, proj, fog);
+                // Menu: sem as arvores a menos de 30 m da camara (a copa atras da
+                // bicicleta tapava o fundo); na transicao o raio desce ate 0.
+                forest.nearCull = 0.0f;
+                if (gs.is(AppState::Menu)) forest.nearCull = 30.0f;
+                if (gs.is(AppState::Transition) && transitionFrom == TransFrom::Menu)
+                    forest.nearCull = 30.0f * (1.0f - CameraTransition::ease(gs.timeInState() / kTransitionTime));
                 forest.render(ep, ip, camera.view(), proj, camera.position(), float(now));
             }
 
@@ -1212,6 +1244,8 @@ int main(int argc, char** argv) {
         glDeleteTextures(1, &grassTex);
         glDeleteTextures(1, &dirtTex);
         glDeleteTextures(1, &rockTex);
+        glDeleteTextures(1, &forestFloorTex);
+        if (canopyTex) glDeleteTextures(1, &canopyTex);
         glDeleteTextures(1, &dryTex);
     }  // <- terreno, trilho, mascara e programas destruidos aqui, com o contexto ainda valido
 

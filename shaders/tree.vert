@@ -22,6 +22,7 @@ uniform vec2 uWindDir;     // direcao horizontal do vento (unitaria)
 uniform float uWindAmp;    // fracao da altura que o topo oscila
 uniform vec2 uLodRange;    // (inicio, fim) da passagem modelo -> impostor (m)
 uniform bool uBake;        // a gerar o atlas do impostor: sem vento nem LOD
+uniform float uNearCull;   // m: arvores mais perto da camara escondidas (menu inicial; 0 = nenhuma)
 
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -50,6 +51,9 @@ void main() {
         // (dithering no fragment shader). Fora da banda: triangulo fora do ecra.
         float d = length(uCameraPos.xz - base.xz);
         vFade = 1.0 - smoothstep(uLodRange.x, uLodRange.y, d);
+        // Menu: as copas mesmo atras da bicicleta tapavam o fundo todo; escondem-se
+        // as arvores a menos de uNearCull m (com a mesma passagem por dithering).
+        if (uNearCull > 0.0) vFade *= smoothstep(uNearCull - 8.0, uNearCull, d);
         if (vFade <= 0.0) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;

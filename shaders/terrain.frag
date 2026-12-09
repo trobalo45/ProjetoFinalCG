@@ -46,6 +46,18 @@ uniform float uRockTiling;     // metros por repeticao
 uniform float uDryTiling;
 uniform vec2 uAltRange;        // altitude minima e maxima do terreno (m)
 
+// Chao do pinhal (Fase 10): onde o CHM tem copa (canopy.png, fracao de copa com
+// >= 2 m, 4 m/px, gerada por tools/canopy.py) o chao passa a caruma/terra de
+// pinhal e fica mais escuro (sombra APROXIMADA das copas: nao e shadow
+// mapping, e so "aqui ha copas por cima -> menos sol direto").
+uniform bool uHasCanopy;
+uniform sampler2D uCanopyTex;
+uniform float uCanopySize;     // pixeis de lado (= vertices do heightmap)
+uniform sampler2D uForestFloorTex;  // ambientCG Ground077 (CC0): caruma e pinhas
+uniform float uForestTiling;   // metros por repeticao
+// Vista de "mapa" (pausa, minimapa): o pinhal aparece como manchas verde-escuras.
+uniform bool uMapView;
+
 uniform vec4 uTerrainBounds;  // (minX, minZ, maxX, maxZ)
 uniform float uEdgeFade;      // m (0 = desligado)
 
@@ -114,6 +126,26 @@ void main() {
         if (rock > 0.001) albedo = mix(albedo, triplanarRock(vWorldPos, N), rock);
     }
 
+    // Copas por cima deste ponto (0..1). vUV = vertice / (n - 1); o texel do
+    // vertice i e (i + 0.5) / n; a imagem foi lida com a linha 0 (norte) em cima,
+    // e o loadTexture vira-a (linha 0 em t = 1).
+    float canopy = 0.0;
+    if (uHasCanopy) {
+        vec2 cuv = (vUV * (uCanopySize - 1.0) + 0.5) / uCanopySize;
+        canopy = texture(uCanopyTex, vec2(cuv.x, 1.0 - cuv.y)).r;
+    }
+    float forest = smoothstep(0.12, 0.55, canopy);
+    if (uMapView) {
+        albedo = mix(albedo, vec3(0.06, 0.17, 0.06), 0.85 * smoothstep(0.10, 0.45, canopy));
+    } else if (forest > 0.0) {
+        // Caruma: a textura do ambientCG e laranja (fotografia com sol); mais
+        // escura e menos saturada, e com uma 2.a escala contra a repeticao.
+        vec2 fq = vWorldPos.xz / uForestTiling;
+        vec3 floorCol = 0.5 * (texture(uForestFloorTex, fq).rgb + texture(uForestFloorTex, fq * 0.31 + 0.5).rgb);
+        floorCol = mix(vec3(dot(floorCol, vec3(0.299, 0.587, 0.114))), floorCol, 0.6) * vec3(0.92, 0.82, 0.66);
+        albedo = mix(albedo, floorCol, 0.75 * forest);  // deixa passar um pouco de verde
+    }
+
     if (uShowMask) {
         // Descodificar a distancia ao eixo do trilho (m).
         float d = (1.0 - texture(uTrailMask, vUV).r) * uMaskMaxDist;
@@ -133,7 +165,10 @@ void main() {
     // Relva e terra sao materiais baco: especular fraco e largo.
     float spec = diff > 0.0 ? pow(max(dot(R, V), 0.0), 16.0) * 0.05 : 0.0;
 
-    vec3 color = albedo * (uAmbient + uSunColor * diff) + uSunColor * spec;
+    // Sombra aproximada das copas: menos sol direto (e menos ceu) onde ha pinhal.
+    float shade = uMapView ? 1.0 : 1.0 - 0.45 * forest;
+    vec3 color = albedo * (uAmbient * (1.0 - 0.25 * forest * float(!uMapView)) + uSunColor * diff * shade) +
+                 uSunColor * spec * shade;
 
     // Nevoeiro exponencial com a distancia: da nocao de profundidade numa
     // paisagem de varios km e esconde o fim do terreno no horizonte.
