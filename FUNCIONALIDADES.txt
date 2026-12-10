@@ -1,0 +1,130 @@
+BikeTrail — Funcionalidades
+Computação Gráfica (14350), UBI — Projeto final
+Tomé Pedro (53702) e 54584, turno PL2
+
+Como correr: make && make run (abre o menu inicial; Enter ou "Iniciar trilho").
+Ajuda das teclas: H (na consola) ou o painel do menu inicial.
+Por omissão a app usa o terreno e o trilho REAIS da Covilhã; --terrain provisorio
+usa o terreno gerado e o trilho das primeiras fases.
+
+
+==========================================================================
+1. OBRIGATÓRIO (o que o enunciado pede)
+==========================================================================
+
+Secção 2 — Arquitetura (OpenGL 3.3+, pasta BikeTrail com 4 subsistemas)
+  - OpenGL 4.1 core (o máximo no macOS), shaders "#version 410 core".
+  - Camera System: src/Camera.*, src/CameraTransition.*
+    Câmara que segue o trilho (1.ª pessoa) e câmara livre.  Tecla: Tab.
+  - Terrain Engine: src/Terrain.*
+    Heightmap em PNG → grelha de vértices, normais, consultas de altura.  Tecla: F (malha).
+  - Trail Renderer: src/Trail.*, src/Spline.*, src/NaturalCubicSpline.*, src/TrailMask.*
+    O trilho é calculado e "pintado" no terreno antes do ciclo de desenho.  Tecla: T (debug).
+  - Input Handling: src/Input.* (uma única tabela tecla → ação), src/Ride.*
+    Teclado + rato e simulação automática.  Tecla: P (automático / manual).
+
+Secção 3.1 — Câmara ("Camera & Bike Physics")
+  - pos = P(t) + up·altura (1,7 m acima do trilho), alvo = P(t + Δt) (8 m à
+    frente), matriz de vista com glm::lookAt (Camera::followTrail, Camera::view).
+    Demonstração: "Iniciar trilho"; a tecla N esconde a bicicleta e mostra a
+    câmara exatamente como no enunciado.
+  - O ciclista avança por comprimento de arco (velocidade constante na curva).
+
+Secção 3.2 — Terreno
+  - Heightmap em PNG em tons de cinzento (branco = picos) → grelha (X, altura, Z),
+    vertex shader para posicionar e fragment shader com textura de relva e terra
+    (iluminação Phong). Demonstração: qualquer vista; F mostra a malha.
+  - Dados reais da Beira Interior a partir dos GeoTIFF da DGT (o que o enunciado
+    propõe): ver o 1.º extra.  A alternativa do enunciado (gerador de heightmap)
+    também existe: --terrain provisorio.
+
+Secção 3.3 — Trilho
+  - Curva de interpolação P(t), t ∈ [0, 1], com a tangente T(t) = P'(t) a orientar
+    a câmara e a bicicleta. A curva por omissão é a spline cúbica natural do código
+    do Prof. Abel Gomes (interpolationspline3D).  Tecla: T (pontos e curva).
+  - Desenho do trilho: os triângulos do próprio terreno são marcados como trilho
+    (máscara com a distância ao eixo) e o fragment shader pinta-os de terra.
+
+Secção 4 — Extras sugeridos no enunciado (os três feitos)
+  - Skybox: cubemap com montanhas e céu; o nevoeiro usa a cor do horizonte do céu,
+    por isso o terreno ao longe funde-se com ele sem linha.  Tecla: K.
+  - Camera bobbing: oscilação sinusoidal de baixa frequência na altura da câmara,
+    com o ritmo a acompanhar a velocidade.  Tecla: B.
+  - Deteção de colisões: no modo manual, A/D desviam o ciclista; ao passar a borda
+    do trilho (verificação de distância ao eixo) bate, perde velocidade e é
+    empurrado para dentro.  Teclas: P (manual), W, A/D; T mostra as bordas.
+
+Secção 5 — Código de referência: classes adaptadas do OpenGL 4 Shading Language
+  Cookbook, 3.ª ed. (Shader, Texture, TriangleMesh, ObjMesh, Skybox; instancing do
+  cap. 10 nas árvores).
+
+
+==========================================================================
+2. EXTRAS (do mais impressionante para o menos)
+==========================================================================
+
+--- Dados reais (o que a app mostra por omissão) ---
+
+1. Terreno real da Covilhã: MDT LiDAR de 2 m da DGT.
+   80 folhas GeoTIFF do Modelo Digital do Terreno juntas, recortadas (6,25 km à volta
+   do trilho) e convertidas para um PNG de 16 bits a 4 m/píxel, com a escala e a
+   origem geográfica num JSON. Inclui rocha nas encostas íngremes e relva seca.
+   Demonstração: make run; Tab (câmara livre) para voar sobre a Serra.
+
+2. Trilho real "Covilhã – Água Alta" (GPX do Wikiloc, Francisco Bizarro).
+   O GPX é projetado para as coordenadas do mapa, limpo (idas e voltas, ruído) e
+   reduzido a pontos de controlo; a altura vem do MDT. 9,4 km, a spline fica a
+   menos de 3 m do traçado original.  Demonstração: T (GPX a magenta, curva a amarelo).
+
+3. Spline cúbica natural do professor como curva do trilho.
+   Adaptada do código da cadeira (C2: curvatura contínua), comparada com uma
+   Catmull-Rom centrípeta.  Opção: --spline natural|catmull; T mostra a outra a verde.
+
+4. Pontos de referência reais (OpenStreetMap).
+   UBI, Câmara Municipal, Santa Maria Maior, Ponte da Carpinteira, Jardim Público,
+   Estação, Museu de Lanifícios e Penhas da Saúde no mapa da pausa; a Torre (ponto
+   mais alto de Portugal continental) aparece na bússola do minimapa.
+   Demonstração: Esc (mapa da pausa); bússola no HUD.
+
+5. Floresta real a partir de dados LiDAR: 282 mil árvores geradas a partir do Modelo
+   Digital de Superfície (MDS) e do Modelo Digital do Terreno (MDT) LiDAR de 2 m da
+   DGT. A diferença entre os dois dá a altura real da vegetação, por isso o pinhal
+   aparece nos sítios onde existe na realidade e com a altura real das copas (até
+   ~30 m). Os edifícios foram excluídos com o OpenStreetMap, e as árvores são
+   desenhadas com instancing e impostores para manter mais de 200 FPS.
+   (Nota: cerca de 1/3 das árvores são topos detetados no LiDAR; as restantes foram
+   inferidas pela área das copas, porque a 2 m o LiDAR não separa copas muito juntas.)
+   Inclui vento nas copas, passagem modelo 3D → impostor sem "saltos" e chão de
+   caruma sombreado debaixo das copas.  Tecla: J (mostrar / esconder as árvores).
+
+--- Outros extras ---
+
+6. Bicicleta 3D animada (modelo CC BY de Saushkin) com hierarquia de
+   transformações: rodas, pedais, pedaleiro e guiador a mexer, inclinação nas curvas
+   pela física (atan(v²κ/g)).  Teclas: N (mostrar / esconder), U (pintura UBI / original).
+
+7. Câmara em 3.ª pessoa, atrás da bicicleta, com órbita pelo rato.  Tecla: V.
+
+8. HUD: minimapa circular desenhado para uma textura (FBO) com bússola (rumo ou norte
+   para cima), painel com velocidade, declive, altitude, distância, tempo e D+/D−, e
+   perfil de elevação do percurso.  Teclas: I (HUD), O (norte para cima).
+
+9. Menu inicial, transição animada (curva de Bézier + interpolação de quaterniões)
+   até à câmara de jogo, menu de pausa com o mapa do percurso, e ecrã de fim do
+   trilho com os resultados.  Teclas: Enter, Esc; L (loop no fim).
+
+10. Modo manual com física simples: acelerar, travar, atrito e marcha-atrás.
+    Teclas: P, W/S, +/- (velocidade do automático).
+
+11. Fita (ribbon) como segunda técnica de desenho do trilho, para comparar com a
+    máscara; e "escavar" o trilho no terreno.  Teclas: M (máscara / fita / ambas), G.
+
+12. Nevoeiro com a cor do céu, desvanecimento no bordo do mapa e antialiasing MSAA 4×.
+    Sempre ligados.
+
+13. Texto e interface próprios (fonte Inter, painéis com cantos arredondados, botões
+    com rato).
+
+14. Ferramentas reprodutíveis em Python (tools/): conversão do MDT e do GPX, árvores
+    a partir do LiDAR, pontos do OSM, gerador de heightmap e de trilho, screenshots
+    automáticos (make screenshots) e medição de desempenho (./biketrail --bench).

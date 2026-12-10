@@ -180,6 +180,8 @@ BikeTrail/
   docs/                   screenshots de cada fase em JPG (enunciado.pdf:
                           pendente, fica fora do git)
   compile_flags.txt       flags para o clangd do editor (caminhos do Homebrew)
+  FUNCIONALIDADES.txt     obrigatório vs extras, para o professor (Fase 11)
+  README.md               apresentação, compilar/correr, teclas, créditos
   NOTAS.md                decisões técnicas detalhadas, para o relatório
   PROJETO_ESTADO.txt      este ficheiro
 
@@ -609,3 +611,6 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              fonte da DGT (webinar LiDAR, diapositivo 23); CREDITOS.txt novos em
              assets/textures, skybox, fonts e trees, coerentes com a secção de
              créditos do README.
+10 dez 2026  Fase 11, parte 4: FUNCIONALIDADES.txt na raiz (para o professor e a
+             entrega): obrigatório por secção do enunciado e extras ordenados, com
+             a tecla/opção de cada um; dados reais em destaque.
