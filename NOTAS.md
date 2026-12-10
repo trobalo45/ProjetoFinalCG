@@ -1412,7 +1412,7 @@ A tabela da Fase 10 dava **236 FPS com árvores e 209 sem**. Parecia que desenha
 
 ## Checklist do enunciado
 
-Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).
+Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Project", 14350, 02/Nov/2026, 3 páginas; o PDF não vai para o git). Revista de novo na Fase 11, depois das Fases 8–10. A versão para o professor está em `FUNCIONALIDADES.txt`. Entre aspas estão as frases do enunciado. A coluna "Estado" separa o que é **pedido** do que é **nosso** (além do pedido).
 
 ### Objetivo e secção 1 (introdução)
 | Enunciado | Estado | Onde / notas |
@@ -1424,15 +1424,15 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | Subsistema (enunciado) | Onde | Como se demonstra |
 |---|---|---|
 | OpenGL 3.3+ | contexto 4.1 core, shaders `#version 410 core` | consola no arranque (`OpenGL 4.1 ...`) |
-| "Camera System (First-Person / Camera Follows Trail)" | `src/Camera.{h,cpp}` (`CameraMode`, `followTrail`, `move`/`rotate`, `view`, `projection`) | Tab alterna trilho/livre; título mostra o modo |
-| "Terrain Engine (Realistic heightmap)" | `src/Terrain.{h,cpp}` (`load`, `computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt`) | arranque imprime dimensões/alturas/triângulos; F mostra a malha |
-| "Trail Renderer (Mapping realistic trails onto heightmap beforehand)" | `src/Trail.{h,cpp}`, `src/Spline.{h,cpp}`, `src/CatmullRomSpline.{h,cpp}`, `src/TrailMask.{h,cpp}` | o trilho é calculado e pintado no terreno **antes** do ciclo de render (máscara construída no arranque); T mostra pontos e curvas |
+| "Camera System (First-Person / Camera Follows Trail)" | `src/Camera.{h,cpp}` (`CameraMode`, `followTrail`, `followBike`, `move`/`rotate`, `view`, `projection`), `src/CameraTransition.{h,cpp}` | Tab alterna trilho/livre, V 1.ª/3.ª pessoa; título mostra o modo |
+| "Terrain Engine (Realistic heightmap)" | `src/Terrain.{h,cpp}` (`load`, `computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt`, `renderRegion`); `TerrainConfig::loadJson` (escala do MDT real) | arranque imprime dimensões/alturas/triângulos; F mostra a malha; `--terrain real|provisorio` |
+| "Trail Renderer (Mapping realistic trails onto heightmap beforehand)" | `src/Trail.{h,cpp}`, `src/Spline.{h,cpp}`, `src/NaturalCubicSpline.{h,cpp}` (por omissão), `src/CatmullRomSpline.{h,cpp}`, `src/TrailMask.{h,cpp}` | o trilho é calculado e pintado no terreno **antes** do ciclo de render (máscara construída no arranque); T mostra pontos e curvas |
 | "Input Handling (Keyboard/Mouse or Automatic Simulation)" | `src/Input.{h,cpp}` (tabela `kBindings`), `src/Ride.{h,cpp}` (auto/manual) | teclado + rato **e** simulação automática (P alterna); H imprime as teclas |
 
 ### 3.1 "Camera & Bike Physics (The Navigation)"
 | Enunciado | Estado | Onde / como se demonstra |
 |---|---|---|
-| "Position: ... `pos = P(t) + up · height`" | feito | `Camera::followTrail` + `Trail::pointAt` (P assente no terreno, height = 1,7 m); `make run`, `docs/fase3_*.jpg` |
+| "Position: ... `pos = P(t) + up · height`" | feito | `Camera::followTrail` + `Trail::pointAt` (P assente no terreno, height = 1,7 m); `make run`; **N** esconde a bicicleta e volta à câmara exata do enunciado; `docs/fase3_*.jpg` |
 | "LookAt Target: ... `target = P(t + Δt)`" | feito | `Camera::followTrail` (Δ = 8 m de arco, prolongado no fim); `fase3_curva.jpg` |
 | "Matrix Generation: Use `glm::lookAt(cameraPos, cameraTarget, cameraUp)`" | feito | `Camera::view` |
 | (nosso) velocidade uniforme: `t` pelo comprimento de arco | além do pedido | `Spline::tFromDistance`, `Ride::update` (`s += v·dt`); título: +5,56 m/s a 20 km/h |
@@ -1447,8 +1447,8 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 | (nosso) trilho real: GPX do Wikiloc → pontos de controlo (`tools/gpx_to_trail.py`, limpeza + Douglas-Peucker, spline a ≤ 3 m do traçado) | além do pedido | `assets/trails/real.txt`; T mostra o GPX a magenta |
 | alternativa aceite: "heightmap terrain generator (HTG)" | feito (provisório) | `tools/gen_heightmap.py` (fBm + ridged), `assets/heightmaps/provisorio_1025.png` |
 | "Load a grayscale image (PNG) where white represents peaks and black represents valleys" | feito | `Texture::loadGray` (8 ou 16 bits), `Terrain::load` (`y = min + valor · (max − min)`, escala do JSON) |
-| "Map pixels to a 3D grid vertex buffer (X, Height, Z)" | feito | `Terrain::load`: 1 vértice por píxel, `TerrainConfig` (10 m/px), index buffer com 2 triângulos por célula; F = wireframe |
-| "a simple vertex shader to position them and a fragment shader with a grass or dirt texture" | feito | `shaders/terrain.vert` (MVP), `shaders/terrain.frag` (relva + terra no trilho, Phong); `docs/fase1_terreno.jpg` |
+| "Map pixels to a 3D grid vertex buffer (X, Height, Z)" | feito | `Terrain::load`: 1 vértice por píxel, `TerrainConfig` (4 m/px no real, 1563² vértices; 10 m/px no provisório, 1025²), index buffer com 2 triângulos por célula; F = wireframe |
+| "a simple vertex shader to position them and a fragment shader with a grass or dirt texture" | feito | `shaders/terrain.vert` (MVP), `shaders/terrain.frag` (relva + terra no trilho, Phong; no real também relva seca, rocha e chão do pinhal); `docs/fase1_terreno.jpg`, `docs/fase8_primeira_pessoa.jpg` |
 | (nosso) normais, Phong, consultas de altura | além do pedido | `Terrain::computeNormals`, `heightAt`, `surfaceHeightAt`, `normalAt` |
 
 ### 3.3 "Build and Render the Trail"
@@ -1472,7 +1472,12 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 ### Secção 5: código de referência
 | Enunciado | Estado | Onde |
 |---|---|---|
-| "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, `ObjMesh`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"). A 2.ª edição (`daw42/glslcookbook`) ainda não foi usada. |
+| "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, `ObjMesh`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"); receita de instancing do cap. 10 nas árvores (`Forest`, Fase 10). A 2.ª edição (`daw42/glslcookbook`) não foi usada: a 3.ª tem as mesmas receitas em GL 4. |
+
+### Verificação automática final (Fase 11)
+- `make clean && make`: 0 warnings.
+- 15 screenshots com o terreno real e os mesmos 15 com `--terrain provisorio`, todos sem erros e com as imagens corretas: câmara livre, vista de cima com debug, fita + máscara, 1.ª e 3.ª pessoa, sem céu + sem livery + escavado, `--spline catmull`, desvio lateral com debug, menu, transição, pausa, HUD (rumo para cima e norte para cima), fim do trilho e vista aérea.
+- `--bench` nos dois terrenos: real ~230 FPS com HUD e árvores (55 sem impostores); provisório ~315 FPS (sem floresta, só existe no real).
 
 ### O que o enunciado **não** diz (para não assumir)
 - Não tem prazo de entrega nem critérios de avaliação.

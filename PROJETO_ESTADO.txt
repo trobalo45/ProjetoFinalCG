@@ -14,7 +14,7 @@ e acrescenta uma entrada no "HISTÓRICO DE ALTERAÇÕES" no fim.
 Detalhe técnico (fórmulas, explicações para o relatório): ver NOTAS.md.
 O enunciado está em docs/enunciado.pdf (só local: está no .gitignore).
 
-Última atualização: 09 dez 2026
+Última atualização: 10 dez 2026
 
 
 --------------------------------------------------------------------------
@@ -599,3 +599,8 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              Os "+27 FPS com árvores" são um artefacto do ritmo CPU↔GPU sem vsync:
              as árvores custam ~0,5 ms medidos de forma serializada. Explicação
              da Fase 10 (early-z) corrigida no NOTAS.md; nenhum código alterado.
+10 dez 2026  Fase 11, parte 2: checklist do enunciado revista com o PDF depois das
+             Fases 8–10 (spline natural, terreno real a 4 m/px, instancing do
+             Cookbook, N = câmara exata do enunciado). Passagem automática: 0
+             warnings, 30 screenshots (real e provisório) sem erros, --bench nos
+             dois terrenos (real ~230 FPS, provisório ~315 FPS).
