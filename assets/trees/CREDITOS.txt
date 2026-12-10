@@ -1,0 +1,10 @@
+Modelos das arvores
+===================
+Kenney "Nature Kit" 2.1 (https://www.kenney.nl), licenca CC0 1.0 (kenney/License.txt;
+atribuicao por cortesia): tree_pineTallA_detailed (pinheiro) e tree_oak (folhosa).
+Alteracoes (tools/prepare_trees.py): normalizados (altura 1, raio da copa 1), normais
+de face recalculadas, 2 triangulos degenerados tirados, cores do kit trocadas por um
+material por vertice -> pine.mesh, broadleaf.mesh.
+As posicoes e tamanhos das arvores vem dos dados LiDAR da DGT: ver ../real/CREDITOS.txt.
+
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)

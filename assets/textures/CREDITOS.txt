@@ -1,0 +1,12 @@
+Texturas do terreno e do trilho
+===============================
+Todas do ambientCG (https://ambientcg.com), licenca CC0 1.0 (dominio publico; a
+atribuicao nao e obrigatoria, fica por cortesia). So o mapa de cor 1K de cada uma.
+
+  grass_color.jpg       Grass004   relva (terreno)          https://ambientcg.com/view?id=Grass004
+  dirt_color.jpg        Ground054  terra batida (trilho)    https://ambientcg.com/view?id=Ground054
+  drygrass_color.jpg    Ground037  relva seca (terreno real) https://ambientcg.com/view?id=Ground037
+  rock_color.jpg        Rock051    rocha (encostas)         https://ambientcg.com/view?id=Rock051
+  pineforest_color.jpg  Ground077  caruma (chao do pinhal)  https://ambientcg.com/view?id=Ground077
+
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)

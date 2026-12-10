@@ -1053,10 +1053,11 @@ Antes das texturas novas: 302 / 287 FPS. Com 5 m/px: 352 / 324 FPS. Muito acima 
 **Screenshots** (`make screenshots`): `docs/fase8_menu.jpg`, `fase8_primeira_pessoa.jpg` (s = 2 km, ziguezague acima), `fase8_terceira_pessoa.jpg` (7,3 km), `fase8_aereo_debug.jpg` (vista de cima com T), `fase8_debug_spline_gpx.jpg` (zoom de 80 m no desvio máximo: spline a vermelho/amarelo, GPX a magenta), `fase8_hud.jpg`, `fase8_hud_terceira_pessoa.jpg`, `fase8_pausa.jpg`, `fase8_fim_do_trilho.jpg`.
 
 ### Créditos dos dados reais
-- **MDT e MDS** (2 m, LiDAR 2024): **Direção-Geral do Território (DGT)**, Centro de Dados. Dados abertos com a licença **CC BY 4.0**, segundo o webinar LiDAR da DGT de 15/07/2025 e o registo de dados.gov.pt do MDT costeiro. Não foi encontrado um registo específico da coleção MDT-2m, e a licença deve ser confirmada no SNIG antes da entrega. Atribuição: "Direção-Geral do Território".
+- **MDT e MDS** (2 m, LiDAR 2024): **Direção-Geral do Território (DGT)**, Centro de Dados. Licença **CC BY 4.0**, **confirmada na Fase 11** numa fonte da própria DGT: no webinar "Exploração de informação LiDAR" (jul. 2025), o diapositivo 23 ("Metadados LiDAR - SNIG") diz que a cobertura LiDAR de Portugal continental está no SNIG como "Dados LiDAR de Portugal continental" e que são "Dados abertos de acesso publico sem restrições, com licença de uso CC-BY-4.0". A ficha do SNIG não foi aberta diretamente (o catálogo é uma aplicação de pesquisa). Atribuição: "Direção-Geral do Território".
 - **Trilho**: traçado GPX publicado no Wikiloc por **Francisco Bizarro**. O GPX não vai para o git; só os pontos derivados (`real.txt`, `real_gpx.txt`).
 - **Pontos de referência** (Fase 9): **© OpenStreetMap contributors**, licença **ODbL 1.0**. Extrato em `assets/real/landmarks.json`; a atribuição aparece no mapa da pausa.
 - Pormenores em `assets/real/CREDITOS.txt` (vai para o git).
+- **Fase 11:** todos os créditos do projeto (dados, modelos, texturas, código, fontes, logótipo) estão juntos na secção "Créditos e licenças" do `README.md`. Cada pasta de `assets/` com material de terceiros tem um `CREDITOS.txt` coerente com essa secção (`bike/`, `real/`, `textures/`, `skybox/`, `fonts/`, `trees/`).
 
 ### Preparação da Fase 9: vegetação a partir do MDS − MDT
 O MDS (superfície: copas, edifícios) menos o MDT (terreno nu) dá a altura do que está acima do chão. Contas a 2 m/px com os tiles que existem:

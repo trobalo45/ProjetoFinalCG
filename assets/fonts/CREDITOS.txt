@@ -1,0 +1,7 @@
+Fontes
+======
+Inter (Regular, Bold; e Black Italic em tools/livery_bike/), Copyright 2016 The Inter
+Project Authors, https://github.com/rsms/inter (release v4.1).
+Licenca: SIL Open Font License 1.1 (texto completo em OFL.txt).
+
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)

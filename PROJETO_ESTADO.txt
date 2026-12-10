@@ -298,7 +298,7 @@ BikeTrail/
   encostas > ~38° (só no terreno georreferenciado).
   Desvanecimento no bordo: ≤ 1,5 km e ≤ 80% da distância do trilho ao
   bordo (467 m no real, 1,5 km no provisório).
-  Créditos: DGT (MDT/MDS, CC BY 4.0, confirmar no SNIG) e Wikiloc, em
+  Créditos: DGT (MDT/MDS, CC BY 4.0, confirmada na Fase 11) e Wikiloc, em
   assets/real/CREDITOS.txt e no NOTAS.md.
 
 
@@ -444,10 +444,11 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 --------------------------------------------------------------------------
 [ ] Perguntar ao professor se os compute shaders são obrigatórios.
 [ ] Confirmar o prazo (17 dez?) e o formato da entrega: o enunciado não os diz.
-[ ] Confirmar no SNIG a licença da coleção MDT/MDS 2 m (assumida CC BY 4.0).
+[x] Licença do MDT/MDS 2 m: CC BY 4.0, confirmada no webinar LiDAR da DGT
+    (diapositivo 23; ver assets/real/CREDITOS.txt).
 [ ] Opcional: 8 folhas a sul do MDT (o script usa-as; margem sul fica 1,5 km).
-[ ] README com os créditos (bicicleta CC BY e DGT CC BY: obrigatórios;
-    trilho do Wikiloc; texturas e skybox CC0: cortesia; Cookbook MIT).
+[x] Créditos juntos (README, secção "Créditos e licenças", e CREDITOS.txt
+    em cada pasta de assets/).
 
 
 --------------------------------------------------------------------------
@@ -604,3 +605,7 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
              Cookbook, N = câmara exata do enunciado). Passagem automática: 0
              warnings, 30 screenshots (real e provisório) sem erros, --bench nos
              dois terrenos (real ~230 FPS, provisório ~315 FPS).
+10 dez 2026  Fase 11, parte 3: licença CC BY 4.0 do MDT/MDS LiDAR confirmada numa
+             fonte da DGT (webinar LiDAR, diapositivo 23); CREDITOS.txt novos em
+             assets/textures, skybox, fonts e trees, coerentes com a secção de
+             créditos do README.

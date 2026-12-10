@@ -26,3 +26,5 @@ bike_base_color_original.jpg (tecla U alterna).
 - Fonte Inter Black Italic (tools/livery_bike/Inter-BlackItalic.otf),
   Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter),
   SIL Open Font License 1.1 (texto em tools/livery_bike/OFL.txt).
+
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)

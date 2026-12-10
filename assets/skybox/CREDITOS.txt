@@ -1,0 +1,9 @@
+Skybox (cubemap)
+================
+HDRI "Drakensberg Solitary Mountain", Poly Haven (fotografia de Dimitrios Savva,
+processamento de Jarod Guest), licenca CC0 1.0 (dominio publico; atribuicao por
+cortesia). https://polyhaven.com/a/drakensberg_solitary_mountain
+Alteracoes: as 6 faces (drakensberg_*.jpg, 1024x1024) foram geradas a partir do HDRI
+de 4K por tools/hdri_to_cubemap.py, com o sol rodado para o azimute da aplicacao.
+
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)

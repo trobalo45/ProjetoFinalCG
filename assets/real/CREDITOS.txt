@@ -1,15 +1,19 @@
-Dados reais do BikeTrail (Fases 8 e 9)
-======================================
+Dados reais do BikeTrail (Fases 8 a 10)
+=======================================
+(Lista completa de creditos do projeto: README.md, seccao "Creditos e licencas".)
 
 Terreno: MDT (Modelo Digital do Terreno) LiDAR de 2 m
   Direcao-Geral do Territorio (DGT), Centro de Dados: https://cdd.dgterritorio.gov.pt/dgt-fe
   80 folhas de 1x1 km de 2024 (MDT-2m-XXXYYY-..._v01.tif), EPSG:3763 (ETRS89/PT-TM06).
-  Licenca: Creative Commons Atribuicao 4.0 (CC BY 4.0). A DGT indica que os dados
-  LiDAR de Portugal continental sao dados abertos, de acesso publico sem restricoes,
-  com licenca CC BY 4.0 (webinar LiDAR da DGT, 15 jul 2025:
-  https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-artigos/Apresentacoes/2025/5-Webinar_LiDAR_15jul2025.pdf;
-  o catalogo dados.gov.pt indica o mesmo para outros MDT de 2 m da DGT). A confirmar
-  nos metadados da colecao MDT-2m no SNIG/Centro de Dados.
+  Licenca: Creative Commons Atribuicao 4.0 (CC BY 4.0), confirmada na fonte da
+  propria DGT: webinar "Ciclos de Webinares da DGT: Exploracao de informacao LiDAR"
+  (15/17 jul 2025), diapositivo 23 "Metadados LiDAR - SNIG": a cobertura LiDAR de
+  Portugal continental esta registada no SNIG como "Dados LiDAR de Portugal
+  continental" e sao "Dados abertos de acesso publico sem restricoes, com licenca de
+  uso CC-BY-4.0", com "Descarregamento gratuito no novo Centro De Dados".
+  https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-artigos/Apresentacoes/2025/5-Webinar_LiDAR_15jul2025.pdf
+  (A ficha de metadados do SNIG nao foi aberta diretamente: o catalogo e uma
+  aplicacao web de pesquisa.)
   Atribuicao: "Modelo Digital do Terreno LiDAR 2 m - Direcao-Geral do Territorio (2024)".
   Alteracoes: mosaico, recorte de 6,25 x 6,25 km a volta do trilho, reamostragem para
   4 m (media), preenchimento de 0,012% de nodata e conversao para PNG de 16 bits
