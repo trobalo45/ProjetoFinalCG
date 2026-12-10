@@ -404,9 +404,9 @@ PRÓXIMO
       Torre na bússola, mapa da pausa, postes 3D, tecla X, menu com o local)
   [x] Fase 10 — árvores e floresta reais do LiDAR (282 mil, instancing, LOD,
       impostores, vento, chão do pinhal, manchas nos mapas)
-  [ ] Fase 11 — verificação final: FPS com/sem árvores (feito: artefacto
-      da medição), checklist do enunciado, créditos, FUNCIONALIDADES.txt,
-      README.md
+  [x] Fase 11 — verificação final: FPS com/sem árvores (artefacto da
+      medição), checklist do enunciado, créditos, FUNCIONALIDADES.txt, README.md
+  [ ] Próximo: relatório/PDF para a defesa, entrega
 
 
 --------------------------------------------------------------------------
@@ -427,6 +427,7 @@ Fase 8  FEITA: dados reais (DGT → PNG 16 bits + JSON; GPX → pontos).
 Fase 9  FEITA: spline do professor + pontos de referência da Covilhã (OSM).
 Fase 10 FEITA: árvores reais (CHM = MDS − MDT, OSM para os edifícios), com
         instancing, LOD/impostores, vento e chão do pinhal.
+Fase 11 FEITA: verificação final, FUNCIONALIDADES.txt, README.md.
 Depois  Outros extras, conforme o tempo:
           texturas por altitude/declive (Cookbook cap. 5 multitex)
           velocidade dependente do declive
@@ -438,7 +439,7 @@ Depois  Outros extras, conforme o tempo:
           compute shader (cap. 11) — só se for obrigatório, e não corre no Mac
 Fim     README, PDF explicativo para a defesa, entrega (zip/GitHub).
 
-Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
+Datas: hoje 10 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 
 
 --------------------------------------------------------------------------
@@ -614,3 +615,7 @@ Datas: hoje 09 dez 2026; prazo provável 17 dez 2026 (a confirmar).
 10 dez 2026  Fase 11, parte 4: FUNCIONALIDADES.txt na raiz (para o professor e a
              entrega): obrigatório por secção do enunciado e extras ordenados, com
              a tecla/opção de cada um; dados reais em destaque.
+10 dez 2026  Fase 11, parte 5: README.md (projeto, autores, screenshots, compilar e
+             correr no macOS, regenerar os dados, teclas geradas do Input por
+             tools/keys_table.py / make readme-keys, opções, módulos, créditos).
+             Fase 11 concluída.

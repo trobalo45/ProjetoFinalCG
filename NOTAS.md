@@ -1475,6 +1475,11 @@ Conferida com o enunciado (`docs/enunciado.pdf`, "Computer Graphics' Final Proje
 |---|---|---|
 | "You should use the codes available from the OpenGL 4 Shading Language Cookbook (2nd and 3rd editions)" | feito (3.ª ed.) | adaptados de `ingredients/` da 3.ª edição (MIT): `Shader`, `Texture`, `TriangleMesh`, `Drawable`, `GLCommon`, `Skybox`, `ObjMesh`, stb (ver "Ficheiros vindos do Cookbook" e "Extra 1"); receita de instancing do cap. 10 nas árvores (`Forest`, Fase 10). A 2.ª edição (`daw42/glslcookbook`) não foi usada: a 3.ª tem as mesmas receitas em GL 4. |
 
+### Documentos de entrega (Fase 11)
+- `FUNCIONALIDADES.txt`: para o professor; obrigatório por secção do enunciado e extras ordenados, cada um com a tecla ou opção.
+- `README.md`: apresentação, compilar e correr, regenerar os dados, teclas, opções, módulos e créditos.
+- A tabela de teclas do README é gerada a partir de `kBindings` (`src/Input.cpp`) por `tools/keys_table.py` (`make readme-keys`), a mesma tabela da ajuda H e do menu. Assim não pode divergir da app.
+
 ### Verificação automática final (Fase 11)
 - `make clean && make`: 0 warnings.
 - 15 screenshots com o terreno real e os mesmos 15 com `--terrain provisorio`, todos sem erros e com as imagens corretas: câmara livre, vista de cima com debug, fita + máscara, 1.ª e 3.ª pessoa, sem céu + sem livery + escavado, `--spline catmull`, desvio lateral com debug, menu, transição, pausa, HUD (rumo para cima e norte para cima), fim do trilho e vista aérea.
